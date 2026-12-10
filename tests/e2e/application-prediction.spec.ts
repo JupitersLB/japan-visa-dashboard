@@ -49,6 +49,33 @@ const emptyPredictionResponse: BackendPredictionResponse = {
   predicted_zero_month_weighted: null,
 }
 
+const septemberTrends: NonNullable<BackendPredictionResponse['office_trends']> =
+  {
+    reporting_month: '2026-09',
+    months: [
+      { month: '2025-10', received: 3400, processed: 2400 },
+      { month: '2025-11', received: 3800, processed: 2500 },
+      { month: '2025-12', received: 3500, processed: 2600 },
+      { month: '2026-01', received: 4300, processed: 2700 },
+      { month: '2026-02', received: 0, processed: null },
+      { month: '2026-03', received: 3900, processed: 2700 },
+      { month: '2026-04', received: 4200, processed: 2400 },
+      { month: '2026-05', received: 4400, processed: 2800 },
+      { month: '2026-06', received: 4500, processed: 3219 },
+      { month: '2026-07', received: 4900, processed: 3713 },
+      { month: '2026-08', received: 4700, processed: 3054 },
+      { month: '2026-09', received: 24239, processed: 2088 },
+    ],
+    prior_received_record: 7204,
+    prior_received_months: 68,
+    seasonal_received: { min: 3204, max: 3789, count: 5 },
+    previous_forecast: {
+      reporting_month: '2026-08',
+      predicted_zero_month_average: '2027-04',
+      predicted_zero_month_weighted: '2027-04',
+    },
+  }
+
 const mockApiResponses = async (
   page: Page,
   prediction: BackendPredictionResponse = predictionResponse
@@ -147,11 +174,110 @@ test('submits the default prediction request and renders results @har:prediction
   await expect(
     page.getByTestId('prediction-chart').locator('canvas')
   ).toHaveCount(1)
+  await expect(
+    page.getByRole('region', { name: 'What changed at this office?' })
+  ).toHaveCount(0)
 
   expectPredictionRequest(predictionRequest, {
     location: 'tokyo',
     applicationType: 'permanent_residence',
   })
+})
+
+test('explains office activity and reconstructed clearance from the same forecast request on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill({
+      json: {
+        latest_month: '2026-09',
+        latest_date: '2026-09-01T00:00:00+09:00',
+        row_count: 1234,
+      },
+    })
+  )
+  const predictionRequests: URL[] = []
+  await page.route('**/api/predictions**', (route) => {
+    predictionRequests.push(new URL(route.request().url()))
+    return route.fulfill({
+      json: {
+        ...predictionResponse,
+        predicted_zero_month_average: '2027-05',
+        predicted_zero_month_weighted: '2027-04',
+        office_trends: septemberTrends,
+      },
+    })
+  })
+
+  await page.goto('/')
+  const request = await submitPrediction(page, 'April 2027 - May 2027')
+  expect(request.searchParams.get('stats_to')).toBe('2026-09-01T00:00:00+09:00')
+  expect(request.searchParams.get('submitted_from')).toBe(
+    '2026-01-01T00:00:00.000+09:00'
+  )
+  expectPredictionRequest(request, {
+    location: 'tokyo',
+    applicationType: 'permanent_residence',
+  })
+  const office = page.getByRole('region', {
+    name: 'What changed at this office?',
+  })
+  await expect(
+    office.getByText('Tokyo · Permanent residence · September 2026')
+  ).toBeVisible()
+  await expect(
+    office.getByText('September intake hit a new high')
+  ).toBeVisible()
+  await expect(
+    office.getByText(
+      'Fewer applications were processed in September, though the three-month pace rose.'
+    )
+  ).toBeVisible()
+  await expect(office).toContainText('24,239')
+  await expect(office).toContainText('2,088')
+  await expect(office).toContainText('+22,151')
+  await expect(office).toContainText('previous high was 7,204')
+  await expect(office).toContainText(
+    'Across 5 previous Septembers, receipts ranged from 3,204 to 3,789'
+  )
+  await expect(office).toContainText('About 32% fewer')
+  await expect(office).toContainText('September 2,088 · August 3,054')
+  await expect(office).toContainText('About 5% more')
+  await expect(office).toContainText(
+    'Jul–Sep 2026 2,951.67/month · Apr–Jun 2026 2,806.33/month'
+  )
+
+  const comparison = page.getByRole('region', { name: 'Previous forecast' })
+  await expect(comparison).toContainText('April 2027')
+  await expect(comparison).toContainText(
+    'Using rates through August 2026. Reconstructed from available publication data.'
+  )
+  await expect(comparison.getByRole('definition')).toHaveText([
+    'Unchanged',
+    '1 month later',
+  ])
+  await expect(
+    office.getByTestId('office-activity-chart').locator('canvas')
+  ).toHaveCount(1)
+  const summary = office.getByText('View monthly activity data')
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  const table = office.getByRole('table', {
+    name: 'Monthly applications received and processed',
+  })
+  await expect(table.getByRole('row')).toHaveCount(13)
+  await expect(
+    table.getByRole('row', { name: 'Feb 2026 0 Unavailable' })
+  ).toBeVisible()
+  await expect(
+    table.getByRole('row', { name: 'Sep 2026 24,239 2,088' })
+  ).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390
+  )
+  expect(predictionRequests).toHaveLength(1)
 })
 
 test('uses changed select values in the prediction request @har:prediction-osaka-extension', async ({
@@ -515,6 +641,13 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   const waitForRefresh = new Promise<void>((resolve) => {
     releaseRefresh = resolve
   })
+  const forCutoff = (index: number) =>
+    septemberTrends.months.map((row, offset) => ({
+      ...row,
+      month: new Date(Date.UTC(2024, index + offset, 1))
+        .toISOString()
+        .slice(0, 7),
+    }))
   await page.route('**/api/meta/latest', (route) =>
     route.fulfill({
       json: updated
@@ -532,9 +665,27 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
       request.searchParams.get('stats_to') ===
       latestMetadataResponse.latest_date
     ) {
-      await route.fulfill({ json: predictionResponse })
+      await route.fulfill({
+        json: {
+          ...predictionResponse,
+          office_trends: {
+            ...septemberTrends,
+            reporting_month: '2025-03',
+            months: forCutoff(3),
+            previous_forecast: {
+              reporting_month: '2025-02',
+              predicted_zero_month_average: '2025-04',
+              predicted_zero_month_weighted: '2025-05',
+            },
+          },
+        },
+      })
       return
     }
+    expectPredictionRequest(request, {
+      location: 'tokyo',
+      applicationType: 'permanent_residence',
+    })
     await waitForRefresh
     await route.fulfill(
       retrySucceeded
@@ -543,6 +694,16 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
               ...predictionResponse,
               predicted_zero_month_average: '2025-06',
               predicted_zero_month_weighted: '2025-06',
+              office_trends: {
+                ...septemberTrends,
+                reporting_month: '2025-04',
+                months: forCutoff(4),
+                previous_forecast: {
+                  reporting_month: '2025-03',
+                  predicted_zero_month_average: null,
+                  predicted_zero_month_weighted: '2025-05',
+                },
+              },
             },
           }
         : { status: 504, json: {} }
@@ -551,6 +712,10 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
 
   await page.goto('/')
   await submitPrediction(page)
+  await page.getByTestId('location-select').click()
+  await page.getByTestId('location-option-osaka').click()
+  await page.getByTestId('application-type-select').click()
+  await page.getByTestId('application_type-option-extension').click()
   updated = true
   await page.clock.fastForward(60 * 60 * 1000 + 1)
   await expect(page.getByTestId('forecast-status')).toContainText(
@@ -561,6 +726,12 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   )
   await expect(page.getByTestId('prediction-estimation')).toContainText(
     'Processing rates through March 2025'
+  )
+  await expect(page.getByTestId('office-reporting-month')).toHaveText(
+    'March 2025'
+  )
+  await expect(page.getByTestId('forecast-comparison')).toContainText(
+    'February 2025'
   )
   await expect(
     page.getByTestId('prediction-chart').locator('canvas')
@@ -573,6 +744,9 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   await expect(page.getByTestId('publication-status')).toHaveText(
     'Data through April 2025'
   )
+  await expect(page.getByTestId('office-reporting-month')).toHaveText(
+    'March 2025'
+  )
 
   retrySucceeded = true
   await page.getByRole('button', { name: 'Retry forecast' }).click()
@@ -583,6 +757,13 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
     'Processing rates through April 2025'
   )
   await expect(page.getByTestId('prediction-error')).toBeHidden()
+  const office = page.getByRole('region', {
+    name: 'What changed at this office?',
+  })
+  await expect(office).toContainText('Tokyo · Permanent residence · April 2025')
+  const comparison = page.getByTestId('forecast-comparison')
+  await expect(comparison).toContainText('Weighted estimate 1 month later')
+  await expect(comparison).not.toContainText('Earliest estimate')
 })
 
 test('explains a refresh when the previous response had no usable forecast', async ({

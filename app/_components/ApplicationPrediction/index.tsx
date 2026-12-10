@@ -8,6 +8,7 @@ import { locationOptions, applicationTypeOptions } from '@/utils/options'
 import { useJBQuery } from '../queryWrappers'
 import { PredictionForm } from './PredictionForm'
 import { ForecastPanel, type ForecastResult } from './ForecastPanel'
+import { OfficeTrendsPanel } from './OfficeTrendsPanel'
 import {
   type BackendPredictionResponse,
   type LatestMetadataResponse,
@@ -117,17 +118,19 @@ export function ApplicationPrediction() {
     setSubmitted(filters)
   }
 
-  const submittedLabel =
+  const submittedSelection =
     submitted &&
     [
       locationOptions.find(({ value }) => value === submitted.location)?.label,
       applicationTypeOptions.find(
         ({ value }) => value === submitted.application_type
       )?.label,
-      `Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`,
     ]
       .filter(Boolean)
       .join(' · ')
+  const submittedLabel =
+    submitted &&
+    `${submittedSelection} · Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`
 
   return (
     <div className="forecast-workspace">
@@ -205,6 +208,12 @@ export function ApplicationPrediction() {
         error={prediction.error}
         onRetry={() => void prediction.refetch()}
       />
+      {result?.officeTrends && submittedSelection && (
+        <OfficeTrendsPanel
+          trends={result.officeTrends}
+          selection={submittedSelection}
+        />
+      )}
     </div>
   )
 }

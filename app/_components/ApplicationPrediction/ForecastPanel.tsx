@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { BurnDownChart } from './BurnDownChart'
 import type { PredictedData } from '@/utils/types'
 import { formatEstimate, PredictionDisplay } from './PredictionDate'
+import { ForecastComparison } from './ForecastComparison'
 
 export type ForecastResult = PredictedData & { reportingMonth: string }
 
@@ -139,6 +140,12 @@ export function ForecastPanel({
           reportingMonth={displayedResult?.reportingMonth}
         />
       </div>
+      {result?.officeTrends && (
+        <ForecastComparison
+          current={result}
+          previous={result.officeTrends.previousForecast}
+        />
+      )}
       <div className="backlog-panel">
         <h3>Application backlog</h3>
         <p className="backlog-description">

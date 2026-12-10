@@ -48,4 +48,24 @@ export interface PredictedData {
   predictedZeroMonthWeighted: DateTime | null
   monthlyAverage: number
   monthlyWeighted: number
+  officeTrends?: OfficeTrends
+}
+
+export type OfficeActivityMonth = {
+  month: string
+  received: number | null
+  processed: number | null
+}
+
+export type OfficeTrends = {
+  reportingMonth: string
+  months: OfficeActivityMonth[]
+  priorReceivedRecord: number | null
+  priorReceivedMonths: number
+  seasonalReceived: { min: number; max: number; count: number } | null
+  previousForecast: {
+    reportingMonth: string
+    predictedZeroMonthAverage: DateTime | null
+    predictedZeroMonthWeighted: DateTime | null
+  } | null
 }
