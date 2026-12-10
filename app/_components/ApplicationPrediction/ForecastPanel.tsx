@@ -135,9 +135,7 @@ export function ForecastPanel({
         {submittedLabel && (
           <p className="forecast-selection">
             <strong>
-              {displayedResult
-                ? 'Showing forecast for'
-                : 'Forecast requested for'}
+              {displayedResult ? 'Results for' : 'Forecast requested for'}
             </strong>{' '}
             <span data-testid="submitted-filters">{submittedLabel}</span>
           </p>

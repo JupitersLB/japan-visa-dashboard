@@ -464,6 +464,11 @@ test('explains a successful forecast with no chart data', async ({ page }) => {
 
   await expect(page.getByTestId('prediction-chart-placeholder')).toBeVisible()
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
+  await page.getByRole('combobox', { name: 'Location' }).click()
+  await page.getByRole('option', { name: 'Osaka', exact: true }).click()
+  await expect(page.locator('.forecast-selection')).toHaveText(
+    'Results for Tokyo · Permanent residence · Submitted March 2025'
+  )
   expect(predictionRequests).toHaveLength(1)
 })
 
