@@ -459,6 +459,10 @@ body {
 }
 
 @media (min-width: 900px) {
+  .chart-grid {
+    align-items: start;
+  }
+
   .chart-grid,
   .office-panel-content {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -468,10 +472,10 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .chart-panel {
+  /* Align the chart headers. An expanded data table grows its own card. */
+  .chart-grid:not(:has(details[open])) > .chart-panel {
     grid-row: span 2;
     grid-template-rows: subgrid;
-    align-self: start;
   }
 }
 

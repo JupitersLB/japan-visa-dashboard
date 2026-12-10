@@ -360,6 +360,12 @@ test('explains office activity and reconstructed clearance from the same forecas
   const historyPlot = (await history.locator('canvas').boundingBox())!
   expect(historyPlot.y).toBeCloseTo(backlogPlot.y, 0)
   expect(historyPlot.height).toEqual(backlogPlot.height)
+  await summary.click()
+  await expect(table).toBeVisible()
+  expect((await backlog.boundingBox())!.height).toBeCloseTo(
+    desktopBacklog.height,
+    0
+  )
   await page.setViewportSize({ width: 390, height: 844 })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
