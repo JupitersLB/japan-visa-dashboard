@@ -21,6 +21,27 @@ export function activityChange(current: number, previous: number) {
     : `${activityNumber.format(Math.abs(difference))} ${direction}`
 }
 
+export function paceComparison(
+  current: number | null,
+  previous: number | null
+) {
+  if (current === null || previous === null) {
+    return { change: 'Comparison unavailable', tone: 'neutral' }
+  }
+  const tone =
+    current > previous
+      ? 'favorable'
+      : current < previous
+        ? 'unfavorable'
+        : 'neutral'
+  const countChange = activityChange(current, previous)
+  const change =
+    current === previous
+      ? 'Processing pace unchanged'
+      : `${countChange} processed`
+  return { change, countChange, tone }
+}
+
 function monthlyAverage(
   months: OfficeActivityMonth[],
   key: 'received' | 'processed'
@@ -84,33 +105,9 @@ export function officeActivity(trends: OfficeTrends) {
     intakeHeadline = `More applications arrived than in previous ${monthName}s`
   }
 
-  const monthlyChange =
-    processed !== null && previous !== null ? processed - previous : 0
-  const paceChange =
-    latestAverage !== null && priorAverage !== null
-      ? latestAverage - priorAverage
-      : 0
-  const paceDiverged = monthlyChange * paceChange < 0
-  const processingHeadline = monthlyChange
-    ? `${monthlyChange > 0 ? 'More' : 'Fewer'} applications were processed in ${monthName}`
-    : undefined
-
-  const flowHeadline = net
-    ? `More applications ${net > 0 ? 'arrived than were processed' : 'were processed than arrived'} in ${monthName}`
-    : `${monthName} application activity`
-  let summary: string | undefined
-  if (processingHeadline && intakeHeadline) {
-    summary = paceDiverged
-      ? `${processingHeadline}, though the three-month pace ${paceChange > 0 ? 'rose' : 'fell'}.`
-      : `${processingHeadline}.`
-  } else if (paceDiverged || (intakeHeadline && paceChange)) {
-    summary = `The three-month processing pace ${paceChange > 0 ? 'rose' : 'fell'}.`
-  }
-
   return {
     reportingMonth,
-    headline: intakeHeadline ?? processingHeadline ?? flowHeadline,
-    summary,
+    intakeHeadline,
     received,
     previousReceived,
     processed,

@@ -7,19 +7,12 @@ import { applicationTypeOptions, locationOptions } from '@/utils/options'
 import { DatePickerWrapper } from '../form/DatePickerWrapper'
 import { DateTime } from 'luxon'
 
-const initialValues: Pick<PredictionFormData, 'location' | 'application_type'> =
-  {
-    location: { value: 'tokyo', label: 'Tokyo' },
-    application_type: {
-      value: 'permanent_residence',
-      label: 'Permanent residence',
-    },
-  }
-
 export const PredictionForm: FC<{
   onFormSubmit: (formData: PredictionFormData) => void
   latestMonth: DateTime | null
-}> = ({ onFormSubmit, latestMonth }) => {
+  initialValues: Omit<PredictionFormData, 'date'>
+  exampleDate: DateTime | null
+}> = ({ onFormSubmit, latestMonth, initialValues, exampleDate }) => {
   return (
     <FormWrapper<PredictionFormData>
       onSubmit={onFormSubmit}
@@ -31,7 +24,7 @@ export const PredictionForm: FC<{
           data-testid="prediction-submit"
           className="forecast-submit"
         >
-          Run forecast <span aria-hidden="true">↗</span>
+          Update forecast
         </button>
       }
       className="application-form"
@@ -68,14 +61,11 @@ export const PredictionForm: FC<{
           />
         )}
       </FieldWrapper>
-      {latestMonth ? (
+      {latestMonth && exampleDate ? (
         <FieldWrapper<DateTime | null>
           name="date"
           label="Submission month"
-          defaultValue={DateTime.min(
-            latestMonth,
-            DateTime.now().startOf('year')
-          )}
+          defaultValue={exampleDate}
         >
           {({ value, onChange }) => (
             <DatePickerWrapper

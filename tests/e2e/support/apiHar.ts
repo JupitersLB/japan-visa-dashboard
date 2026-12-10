@@ -32,14 +32,25 @@ const validateHarMode = (name: string, path: string, mode: HarMode) => {
   }
 }
 
-export const applyApiHar = async (page: Page, name: string) => {
+export const applyApiHar = async (
+  page: Page,
+  name: string,
+  startupHar?: string
+) => {
   const mode = process.env.PLAYWRIGHT_HAR_MODE as HarMode
   const path = harPath(name)
 
   validateHarMode(name, path, mode)
 
+  if (!mode && startupHar) {
+    const startupPath = harPath(startupHar)
+    if (!existsSync(startupPath))
+      throw new Error(`Missing startup HAR ${startupPath}`)
+    await page.routeFromHAR(startupPath, { url: apiHarPattern })
+  }
+
   await page.routeFromHAR(path, {
-    notFound: mode ? 'fallback' : 'abort',
+    notFound: mode || startupHar ? 'fallback' : 'abort',
     update: Boolean(mode),
     updateContent: 'embed',
     updateMode: 'minimal',

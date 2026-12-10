@@ -63,7 +63,7 @@ const septemberTrends: NonNullable<BackendPredictionResponse['office_trends']> =
       { month: '2026-05', received: 4400, processed: 2800 },
       { month: '2026-06', received: 4500, processed: 3219 },
       { month: '2026-07', received: 4900, processed: 3713 },
-    { month: '2026-08', received: 7204, processed: 3054 },
+      { month: '2026-08', received: 7204, processed: 3054 },
       { month: '2026-09', received: 24239, processed: 2088 },
     ],
     prior_received_record: 7204,
@@ -112,8 +112,14 @@ const openPredictionPage = async (
 }
 
 const openPredictionPageWithHar = async (page: Page, name: string) => {
-  await applyApiHar(page, name)
+  await applyApiHar(
+    page,
+    name,
+    name === 'prediction-osaka-extension' ? 'prediction-default' : undefined
+  )
+  const request = page.waitForRequest('**/api/predictions**')
   await page.goto('/')
+  return new URL((await request).url())
 }
 
 const submitPrediction = async (
@@ -147,36 +153,38 @@ const expectPredictionRequest = (
   expect(request.searchParams.get('submitted_from')).toBeTruthy()
 }
 
-test('loads the prediction form with mocked metadata', async ({ page }) => {
-  await openPredictionPage(page)
-
-  await expect(page.getByTestId('location-select')).toBeVisible()
-  await expect(page.getByTestId('application-type-select')).toBeVisible()
-  await expect(page.getByTestId('submission-date-input')).toBeVisible()
-  await expect(page.getByTestId('prediction-submit')).toBeVisible()
-  await expect(page.getByTestId('prediction-chart-placeholder')).toBeVisible()
-  await expect(page.getByTestId('prediction-estimation')).toBeVisible()
-  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
-    'Awaiting forecast'
-  )
-})
-
-test('submits the default prediction request and renders results @har:prediction-default', async ({
+test('loads the default example and matching form on desktop @har:prediction-default', async ({
   page,
 }) => {
-  await openPredictionPageWithHar(page, 'prediction-default')
-
-  const predictionRequest = await submitPrediction(
+  const predictionRequest = await openPredictionPageWithHar(
     page,
-    recordedEstimationPattern
+    'prediction-default'
   )
-  await expect(page.getByTestId('prediction-chart-placeholder')).toBeHidden()
+
+  await expect(page.getByText('Example filing group')).toBeVisible()
+  await expect(page.getByTestId('submitted-filters')).toHaveText(
+    'Tokyo · Permanent residence · Submitted January 2026'
+  )
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toHaveValue('January 2026')
+  const estimate = page.getByTestId('prediction-estimation-value')
+  await expect(estimate).toHaveText(recordedEstimationPattern)
+  await expect(estimate).toBeInViewport()
+  await expect(page.locator('.forecast-implication')).toBeInViewport()
+  await expect(
+    page.getByRole('button', { name: 'Change application details' })
+  ).toBeInViewport()
+  await expect(page.getByRole('link', { name: 'e-Stat data' })).toHaveCount(0)
   await expect(
     page.getByTestId('prediction-chart').locator('canvas')
   ).toHaveCount(1)
-  await expect(
-    page.getByRole('region', { name: 'What changed at this office?' })
-  ).toHaveCount(0)
+  if (!process.env.PLAYWRIGHT_HAR_MODE) {
+    await expect(page.getByText('Forecast change unavailable')).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Office processing and intake' })
+    ).toHaveCount(0)
+  }
 
   expectPredictionRequest(predictionRequest, {
     location: 'tokyo',
@@ -212,7 +220,28 @@ test('explains office activity and reconstructed clearance from the same forecas
   })
 
   await page.goto('/')
-  const request = await submitPrediction(page, 'April 2027 - May 2027')
+  const estimate = page.getByTestId('prediction-estimation-value')
+  await expect(estimate).toHaveText('April 2027 - May 2027')
+  await expect(estimate).toBeInViewport()
+  const planning = page.getByText(
+    'April 2027 is still the earliest estimate. Leave room in your plans through May 2027.'
+  )
+  await expect(planning).toBeInViewport()
+  await expect(
+    page.getByRole('heading', { name: 'Latest estimate moved 1 month later' })
+  ).toBeInViewport()
+  await expect(
+    page.getByRole('button', { name: 'Change application details' })
+  ).toBeInViewport()
+  await expect(
+    page.getByText(
+      'In September, about 32% fewer permanent residence applications were processed than in August.'
+    )
+  ).toBeInViewport()
+  await expect(
+    page.getByRole('link', { name: 'See office activity' })
+  ).toBeInViewport()
+  const [request] = predictionRequests
   expect(request.searchParams.get('stats_to')).toBe('2026-09-01T00:00:00+09:00')
   expect(request.searchParams.get('submitted_from')).toBe(
     '2026-01-01T00:00:00.000+09:00'
@@ -222,19 +251,20 @@ test('explains office activity and reconstructed clearance from the same forecas
     applicationType: 'permanent_residence',
   })
   const office = page.getByRole('region', {
-    name: 'What changed at this office?',
+    name: 'Office processing and intake',
   })
   await expect(
     office.getByText('Tokyo · Permanent residence · September 2026')
   ).toBeVisible()
   await expect(
-    office.getByText('September intake hit a new high')
+    office.getByText('September intake hit a new high.', { exact: false })
   ).toBeVisible()
-  await expect(
-    office.getByText(
-      'Fewer applications were processed in September, though the three-month pace rose.'
-    )
-  ).toBeVisible()
+  await expect(office.locator('[data-tone="unfavorable"]')).toContainText(
+    'About 32% fewer processed'
+  )
+  await expect(office.locator('[data-tone="favorable"]')).toContainText(
+    'About 5% more processed'
+  )
   await expect(office).toContainText('24,239')
   await expect(office.getByText('About 236% more vs August')).toBeVisible()
   await expect(office).toContainText('2,088')
@@ -250,15 +280,11 @@ test('explains office activity and reconstructed clearance from the same forecas
     'Jul–Sep 2026 2,951.67/month · Apr–Jun 2026 2,806.33/month'
   )
 
-  const comparison = page.getByRole('region', { name: 'Previous forecast' })
+  const comparison = page.getByTestId('forecast-comparison')
   await expect(comparison).toContainText('April 2027')
   await expect(comparison).toContainText(
-    'Using rates through August 2026. Reconstructed from available publication data.'
+    'Previous estimate: April 2027, reconstructed using rates through August 2026.'
   )
-  await expect(comparison.getByRole('definition')).toHaveText([
-    'Unchanged',
-    '1 month later',
-  ])
   await expect(
     office.getByTestId('office-activity-chart').locator('canvas')
   ).toHaveCount(1)
@@ -285,6 +311,9 @@ test('uses changed select values in the prediction request @har:prediction-osaka
   page,
 }) => {
   await openPredictionPageWithHar(page, 'prediction-osaka-extension')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    recordedEstimationPattern
+  )
 
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
@@ -309,7 +338,9 @@ test('explains a successful forecast with no chart data', async ({ page }) => {
     emptyPredictionResponse
   )
 
-  await submitPrediction(page, 'Unavailable')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'Unavailable'
+  )
   await expect(page.getByTestId('forecast-status')).toContainText(
     'No backlog data for this selection'
   )
@@ -317,6 +348,19 @@ test('explains a successful forecast with no chart data', async ({ page }) => {
   await expect(page.getByTestId('prediction-chart-placeholder')).toBeVisible()
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
   expect(predictionRequests).toHaveLength(1)
+})
+
+test('keeps a usable estimate when monthly backlog data is missing', async ({
+  page,
+}) => {
+  await openPredictionPage(page, { ...predictionResponse, burn_down_data: [] })
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Monthly backlog data is unavailable for this selection.'
+  )
+  await expect(page.getByTestId('prediction-chart')).toBeHidden()
 })
 
 test('keeps keyboard focus through repeated forecast timeout and recovery', async ({
@@ -353,7 +397,6 @@ test('keeps keyboard focus through repeated forecast timeout and recovery', asyn
   })
 
   await page.goto('/')
-  await page.getByTestId('prediction-submit').click()
 
   await expect(page.getByTestId('prediction-error')).toHaveText(
     'The prediction request timed out. Please try again.'
@@ -378,6 +421,10 @@ test('keeps keyboard focus through repeated forecast timeout and recovery', asyn
   await expect(page.getByTestId('prediction-error')).toBeVisible()
   await expect(heading).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'Change application details' })
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
 
   returnForecast = true
@@ -388,7 +435,9 @@ test('keeps keyboard focus through repeated forecast timeout and recovery', asyn
   await expect(page.getByTestId('prediction-error')).toBeHidden()
   await expect(heading).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(page.getByText('View chart data')).toBeFocused()
+  await expect(
+    page.getByRole('button', { name: 'Change application details' })
+  ).toBeFocused()
   expect(pageErrors).toEqual([])
 })
 
@@ -397,12 +446,26 @@ test('renders the month when the API reports zero in observed data', async ({
 }) => {
   const sameMonthPredictionResponse: BackendPredictionResponse = {
     ...predictionResponse,
-    predicted_zero_month_average: 'Apr 2025',
-    predicted_zero_month_weighted: 'Apr 2025',
+    predicted_zero_month_average: 'Mar 2025',
+    predicted_zero_month_weighted: 'Mar 2025',
+    burn_down_data: [
+      ...predictionResponse.burn_down_data.slice(0, 2),
+      {
+        month: 'Mar 2025',
+        remaining_actual: 0,
+        remaining_average_predicted_burn: 0,
+        remaining_weighted_predicted_burn: 0,
+      },
+    ],
   }
 
   await openPredictionPage(page, sameMonthPredictionResponse)
-  await submitPrediction(page, 'April 2025')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'March 2025'
+  )
+  await expect(page.locator('.forecast-implication')).toContainText(
+    'the model puts this group’s clearance in March 2025'
+  )
 })
 
 test('keeps filters usable during startup and refreshes the submitted prediction on publication', async ({
@@ -449,11 +512,23 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
+  expect(predictionRequests).toHaveLength(0)
   releaseMetadata()
   await expect(page.getByTestId('publication-status')).toContainText(
     'Data through March 2025'
   )
-  expect(predictionRequests).toHaveLength(0)
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  expect(predictionRequests).toHaveLength(1)
+  expect(predictionRequests[0].searchParams.get('location')).toBe('tokyo')
+  expect(predictionRequests[0].searchParams.get('submitted_from')).toBe(
+    '2025-03-01T00:00:00.000+09:00'
+  )
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toHaveValue('March 2025')
+  await expect(page.getByTestId('location-select')).toContainText('Osaka')
   await submitPrediction(page)
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-tokyo').click()
@@ -471,7 +546,7 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'July 2025'
   )
-  for (const request of predictionRequests) {
+  for (const request of predictionRequests.slice(1)) {
     expect(request.searchParams.get('location')).toBe('osaka')
     expect(request.searchParams.get('submitted_from')).toBe(
       '2025-03-01T00:00:00.000+09:00'
@@ -566,19 +641,16 @@ test('shows the real request and submitted filters on a reduced-motion phone lay
     })
   })
 
+  const outgoing = page.waitForRequest('**/api/predictions**')
   await page.goto('/')
-  const submit = page.getByRole('button', { name: 'Run forecast' })
+  const submit = page.getByRole('button', { name: 'Update forecast' })
   await expect(submit).toBeEnabled()
   await expect(
     page.getByRole('textbox', { name: 'Submission month' })
   ).toHaveValue('March 2025')
 
-  const outgoing = page.waitForRequest('**/api/predictions**')
-  await submit.focus()
-  await page.keyboard.press('Enter')
   const { searchParams } = new URL((await outgoing).url())
   expect(searchParams.get('stats_to')).toBe(latestMetadataResponse.latest_date)
-  await expect(submit).toBeFocused()
   await expect(page.getByTestId('forecast-status')).toContainText(
     'Requesting forecast'
   )
@@ -586,12 +658,17 @@ test('shows the real request and submitted filters on a reduced-motion phone lay
     'average and weighted backlog projections using processing rates through March 2025'
   )
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
-  const forecastLink = page.getByRole('link', { name: 'View forecast' })
-  await expect(forecastLink).toBeInViewport()
-  await forecastLink.click()
+  const changeDetails = page.getByRole('button', {
+    name: 'Change application details',
+  })
+  await expect(changeDetails).toBeInViewport()
+  await changeDetails.focus()
+  await page.keyboard.press('Enter')
   await expect(
-    page.getByRole('heading', { name: 'Processing outlook' })
+    page.getByRole('heading', { name: 'Application details' })
   ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('combobox', { name: 'Location' })).toBeFocused()
   await expect(
     page.locator('.forecast-activity-running span').first()
   ).toHaveCSS('animation-name', 'none')
@@ -712,7 +789,9 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   })
 
   await page.goto('/')
-  await submitPrediction(page)
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
   await page.getByTestId('application-type-select').click()
@@ -759,11 +838,13 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   )
   await expect(page.getByTestId('prediction-error')).toBeHidden()
   const office = page.getByRole('region', {
-    name: 'What changed at this office?',
+    name: 'Office processing and intake',
   })
   await expect(office).toContainText('Tokyo · Permanent residence · April 2025')
   const comparison = page.getByTestId('forecast-comparison')
-  await expect(comparison).toContainText('Weighted estimate 1 month later')
+  await expect(comparison).toContainText(
+    'Weighted estimate moved 1 month later'
+  )
   await expect(comparison).not.toContainText('Earliest estimate')
 })
 
@@ -799,7 +880,9 @@ test('explains a refresh when the previous response had no usable forecast', asy
   })
 
   await page.goto('/')
-  await submitPrediction(page, 'Unavailable')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'Unavailable'
+  )
   const status = page.getByTestId('forecast-status')
   await expect(status).toContainText('No backlog data for this selection')
   const location = page.getByRole('combobox', { name: 'Location' })
@@ -836,4 +919,135 @@ test('explains a refresh when the previous response had no usable forecast', asy
   await expect(
     page.getByRole('button', { name: 'Retry forecast' })
   ).toBeVisible()
+})
+
+const comparisonCases = [
+  {
+    name: 'a faster latest date',
+    current: ['2027-04', '2027-04'],
+    previous: ['2027-04', '2027-05'],
+    heading: 'Latest estimate moved 1 month earlier',
+    implication: 'Leave room in your plans through April 2027',
+    tone: 'favorable',
+  },
+  {
+    name: 'an unchanged estimate',
+    current: ['2027-04', '2027-05'],
+    previous: ['2027-04', '2027-05'],
+    heading: 'Clearance estimate unchanged',
+    implication: 'Leave room in your plans through May 2027',
+    tone: 'neutral',
+  },
+  {
+    name: 'opposite movements at the edges',
+    current: ['2027-03', '2027-06'],
+    previous: ['2027-04', '2027-05'],
+    heading: 'The forecast range widened',
+    implication:
+      'The earliest estimate moved 1 month earlier and the latest moved 1 month later. Leave room in your plans through June 2027',
+    tone: 'neutral',
+  },
+  {
+    name: 'only one current method',
+    current: [null, '2027-05'],
+    previous: ['2027-04', '2027-04'],
+    heading: 'Weighted estimate moved 1 month later',
+    implication: 'Only one method gives a date. Use May 2027 as a rough guide',
+    tone: 'unfavorable',
+  },
+  {
+    name: 'a past projection',
+    current: ['2025-04', '2025-05'],
+    previous: ['2025-04', '2025-05'],
+    heading: 'Clearance estimate unchanged',
+    implication:
+      'This forecast window has passed. It does not confirm clearance',
+    tone: 'neutral',
+  },
+] as const
+
+for (const scenario of comparisonCases) {
+  test(`explains ${scenario.name}`, async ({ page }) => {
+    await openPredictionPage(page, {
+      ...predictionResponse,
+      predicted_zero_month_average: scenario.current[0],
+      predicted_zero_month_weighted: scenario.current[1],
+      office_trends: {
+        ...septemberTrends,
+        reporting_month: '2025-03',
+        previous_forecast: {
+          reporting_month: '2025-02',
+          predicted_zero_month_average: scenario.previous[0],
+          predicted_zero_month_weighted: scenario.previous[1],
+        },
+      },
+    })
+
+    const comparison = page.getByTestId('forecast-comparison')
+    await expect(
+      comparison.getByRole('heading', { name: scenario.heading })
+    ).toHaveAttribute('data-tone', scenario.tone)
+    await expect(comparison.locator('.forecast-implication')).toContainText(
+      scenario.implication
+    )
+  })
+}
+
+test('keeps a submitted filing group when the example finishes afterward', async ({
+  page,
+}) => {
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill({ json: latestMetadataResponse })
+  )
+  let releaseExample!: () => void
+  const waitForExample = new Promise<void>((resolve) => {
+    releaseExample = resolve
+  })
+  let respondedToExample!: () => void
+  const exampleResponded = new Promise<void>((resolve) => {
+    respondedToExample = resolve
+  })
+  await page.route('**/api/predictions**', async (route) => {
+    const location = new URL(route.request().url()).searchParams.get('location')
+    if (location === 'tokyo') {
+      await waitForExample
+      try {
+        await route.fulfill({ json: predictionResponse })
+      } finally {
+        respondedToExample()
+      }
+    } else {
+      await route.fulfill({
+        json: {
+          ...predictionResponse,
+          predicted_zero_month_average: '2027-06',
+          predicted_zero_month_weighted: '2027-06',
+        },
+      })
+    }
+  })
+
+  const outgoing = page.waitForRequest('**/api/predictions**')
+  await page.goto('/')
+  await outgoing
+  await page.getByRole('button', { name: 'Change application details' }).click()
+  await page.getByTestId('location-select').click()
+  await page.getByTestId('location-option-osaka').click()
+  const request = await submitPrediction(page, 'June 2027')
+  expect(request.searchParams.get('submitted_from')).toBe(
+    '2025-03-01T00:00:00.000+09:00'
+  )
+  expect(request.searchParams.get('location')).toBe('osaka')
+  releaseExample()
+  await exampleResponded
+  await expect(
+    page.getByRole('heading', { name: 'Processing outlook' })
+  ).toBeFocused()
+  await expect(page.getByText('Selected filing group')).toBeVisible()
+  await expect(page.getByTestId('submitted-filters')).toHaveText(
+    'Osaka · Permanent residence · Submitted March 2025'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'June 2027'
+  )
 })

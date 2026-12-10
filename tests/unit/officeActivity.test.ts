@@ -30,20 +30,17 @@ const trends: OfficeTrends = {
 describe('office activity', () => {
   it('recognizes a large jump against three preceding calendar months below a historical peak', () => {
     const result = officeActivity(trends)
-    expect(result.headline).toBe(
+    expect(result.intakeHeadline).toBe(
       'September intake was at least double the recent average'
     )
     expect(result.surgeBaseline).toBe(120)
     expect(result.priorHigh).toBe(300)
     expect(result.net).toBe(115)
-    expect(result.summary).toBe(
-      'Fewer applications were processed in September, though the three-month pace rose.'
-    )
   })
 
   it('reports a tied high as a tie', () => {
     expect(
-      officeActivity({ ...trends, priorReceivedRecord: 240 }).headline
+      officeActivity({ ...trends, priorReceivedRecord: 240 }).intakeHeadline
     ).toBe('September intake matched the previous high')
   })
 

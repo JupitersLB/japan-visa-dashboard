@@ -6,6 +6,7 @@ import {
   activityNumber,
   formatActivityCount,
   officeActivity,
+  paceComparison,
 } from './officeActivity'
 
 function periodLabel(start: DateTime, end: DateTime) {
@@ -17,14 +18,15 @@ function periodLabel(start: DateTime, end: DateTime) {
 export function OfficeTrendsPanel({
   trends,
   selection,
+  activity,
 }: {
   trends: OfficeTrends
   selection: string
+  activity: ReturnType<typeof officeActivity>
 }) {
   const {
     reportingMonth,
-    headline,
-    summary,
+    intakeHeadline,
     received,
     previousReceived,
     processed,
@@ -35,9 +37,11 @@ export function OfficeTrendsPanel({
     seasonal,
     net,
     surgeBaseline,
-  } = officeActivity(trends)
+  } = activity
   const monthName = reportingMonth.toFormat('MMMM')
   const previousMonth = reportingMonth.minus({ months: 1 }).toFormat('MMMM')
+  const monthly = paceComparison(processed, previous)
+  const recent = paceComparison(latestAverage, priorAverage)
   const latestPeriod = periodLabel(
     reportingMonth.minus({ months: 2 }),
     reportingMonth
@@ -53,7 +57,9 @@ export function OfficeTrendsPanel({
       aria-labelledby="office-trends-title"
     >
       <div className="office-panel-heading panel-heading">
-        <h2 id="office-trends-title">What changed at this office?</h2>
+        <h2 id="office-trends-title" tabIndex={-1}>
+          Office processing and intake
+        </h2>
         <p className="office-selection">
           {selection} ·{' '}
           <span data-testid="office-reporting-month">
@@ -63,8 +69,37 @@ export function OfficeTrendsPanel({
       </div>
       <div className="office-panel-content">
         <div className="office-narrative">
-          <p className="office-headline">{headline}</p>
-          {summary && <p className="office-summary">{summary}</p>}
+          <div className="office-pace">
+            <div data-tone={monthly.tone}>
+              <h3>Latest month vs prior month</h3>
+              <p className="office-pace-change">{monthly.change}</p>
+              <p>
+                {monthName} {formatActivityCount(processed)} · {previousMonth}{' '}
+                {formatActivityCount(previous)}
+              </p>
+            </div>
+            <div data-tone={recent.tone}>
+              <h3>Three-month processing pace</h3>
+              <p className="office-pace-change">{recent.change}</p>
+              <p>
+                {latestPeriod}{' '}
+                {latestAverage === null
+                  ? 'unavailable'
+                  : `${formatActivityCount(latestAverage)}/month`}
+                {' · '}
+                {priorPeriod}{' '}
+                {priorAverage === null
+                  ? 'unavailable'
+                  : `${formatActivityCount(priorAverage)}/month`}
+              </p>
+            </div>
+          </div>
+          <h3 className="office-intake-title">Intake and net flow</h3>
+          {intakeHeadline && (
+            <p className="office-intake-context">
+              {intakeHeadline}. Higher intake adds to the office’s workload.
+            </p>
+          )}
           <dl className="office-metrics">
             <div>
               <dt>Received</dt>
@@ -82,16 +117,6 @@ export function OfficeTrendsPanel({
               </dd>
             </div>
             <div>
-              <dt>Processed</dt>
-              <dd
-                className={
-                  processed === null ? 'office-metric-unavailable' : undefined
-                }
-              >
-                {formatActivityCount(processed)}
-              </dd>
-            </div>
-            <div>
               <dt>Net intake</dt>
               <dd
                 className={
@@ -102,7 +127,9 @@ export function OfficeTrendsPanel({
                   ? 'Unavailable'
                   : `${net > 0 ? '+' : ''}${activityNumber.format(net)}`}
               </dd>
-              <dd className="office-metric-note">Received minus processed</dd>
+              <dd className="office-metric-note">
+                Received minus processed across all filing months
+              </dd>
             </div>
           </dl>
           {(priorHigh !== null || seasonal || surgeBaseline !== null) && (
@@ -144,39 +171,6 @@ export function OfficeTrendsPanel({
               )}
             </p>
           )}
-          <div className="office-pace">
-            <div>
-              <h3>Monthly processing</h3>
-              <p className="office-pace-change">
-                {processed !== null && previous !== null
-                  ? activityChange(processed, previous)
-                  : 'Comparison unavailable'}
-              </p>
-              <p>
-                {monthName} {formatActivityCount(processed)} · {previousMonth}{' '}
-                {formatActivityCount(previous)}
-              </p>
-            </div>
-            <div>
-              <h3>Three-month processing pace</h3>
-              <p className="office-pace-change">
-                {latestAverage !== null && priorAverage !== null
-                  ? activityChange(latestAverage, priorAverage)
-                  : 'Comparison unavailable'}
-              </p>
-              <p>
-                {latestPeriod}{' '}
-                {latestAverage === null
-                  ? 'unavailable'
-                  : `${formatActivityCount(latestAverage)}/month`}
-                {' · '}
-                {priorPeriod}{' '}
-                {priorAverage === null
-                  ? 'unavailable'
-                  : `${formatActivityCount(priorAverage)}/month`}
-              </p>
-            </div>
-          </div>
         </div>
         <OfficeActivityChart months={trends.months} />
       </div>

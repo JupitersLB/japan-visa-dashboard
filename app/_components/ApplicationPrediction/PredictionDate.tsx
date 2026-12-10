@@ -22,7 +22,7 @@ export function PredictionDisplay({
 }) {
   return (
     <div data-testid="prediction-estimation" className="estimate-card">
-      <h3>Estimated clearance</h3>
+      <h2>Estimated clearance</h2>
       <p
         data-testid="prediction-estimation-value"
         className={estimate ? 'estimate-value' : 'estimate-unavailable'}
