@@ -9,6 +9,8 @@ import { locationOptions, applicationTypeOptions } from '@/utils/options'
 import { useJBQuery } from '../queryWrappers'
 import { PredictionForm } from './PredictionForm'
 import { ForecastPanel, type ForecastResult } from './ForecastPanel'
+import { ChartPanel } from './ChartPanel'
+import { OfficeActivityChart } from './OfficeActivityChart'
 import { BurnDownChart } from './BurnDownChart'
 import { OfficeTrendsPanel } from './OfficeTrendsPanel'
 import { officeActivity } from './officeActivity'
@@ -18,7 +20,7 @@ import {
   mapPredictionResponse,
 } from '@/utils/backendApi'
 
-const exampleDetails = {
+const initialDetails = {
   location: { value: 'tokyo', label: 'Tokyo' },
   application_type: {
     value: 'permanent_residence',
@@ -67,7 +69,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 export function ApplicationPrediction() {
   const queryClient = useQueryClient()
   const forecastHeading = useRef<HTMLHeadingElement>(null)
-  const [example, setExample] = useState<{
+  const [initialSelection, setInitialSelection] = useState<{
     date: DateTime
     filters: SubmittedFilters
   } | null>(null)
@@ -76,7 +78,7 @@ export function ApplicationPrediction() {
     filters: SubmittedFilters
     result: ForecastResult
   } | null>(null)
-  const form = useForm<PredictionFormData>({ defaultValues: exampleDetails })
+  const form = useForm<PredictionFormData>({ defaultValues: initialDetails })
   const [draftLocation, draftApplicationType, draftDate] = useWatch({
     control: form.control,
     name: ['location', 'application_type', 'date'],
@@ -92,18 +94,19 @@ export function ApplicationPrediction() {
   const latestMonth = publicationDate?.isValid ? publicationDate : null
   const reportingMonth = latestMonth?.toFormat('MMMM yyyy')
 
-  // Fix the example to the first published cutoff. The form can already hold
+  // Keep the initial selection tied to the first published cutoff. The form can already hold
   // draft edits and refreshes should advance only the forecast's reporting cutoff.
-  if (!example && latestMonth) {
+  if (!initialSelection && latestMonth) {
     const date = DateTime.min(latestMonth, DateTime.now().startOf('year'))
-    const filters = toFilters({ ...exampleDetails, date })
-    if (filters) setExample({ date, filters })
+    const filters = toFilters({ ...initialDetails, date })
+    if (filters) setInitialSelection({ date, filters })
   }
-  const submitted = selection ?? example?.filters
+  const submitted = selection ?? initialSelection?.filters
   const draft = toFilters({
     location: draftLocation,
     application_type: draftApplicationType,
-    date: draftDate === undefined ? (example?.date ?? null) : draftDate,
+    date:
+      draftDate === undefined ? (initialSelection?.date ?? null) : draftDate,
   })
   const draftDiffers =
     submitted &&
@@ -157,6 +160,9 @@ export function ApplicationPrediction() {
 
   const trends = result?.officeTrends
   const activity = trends && officeActivity(trends)
+  const hasOfficeHistory = trends?.months.some(
+    ({ received, processed }) => received !== null || processed !== null
+  )
   const hasChart =
     result?.burnDownData.some(
       ({
@@ -192,19 +198,18 @@ export function ApplicationPrediction() {
     ]
       .filter(Boolean)
       .join(' · ')
-  const submittedLabel =
-    draftDiffers &&
-    `${submittedSelection} · Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`
+  const submittedLabel = submitted
+    ? `${submittedSelection} · Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`
+    : undefined
 
   return (
     <div className="forecast-workspace">
       <ForecastPanel
         headingRef={forecastHeading}
-        isExample={!selection}
         hasChart={hasChart}
         activity={activity}
         applicationType={applicationType}
-        submittedLabel={submittedLabel || undefined}
+        submittedLabel={draftDiffers ? submittedLabel : undefined}
         reportingMonth={reportingMonth}
         publicationStatus={
           reportingMonth
@@ -225,7 +230,7 @@ export function ApplicationPrediction() {
             form={form}
             onFormSubmit={handleFormSubmit}
             latestMonth={latestMonth}
-            exampleDate={example?.date ?? null}
+            initialDate={initialSelection?.date ?? null}
           />
         }
         publicationNotice={
@@ -259,17 +264,24 @@ export function ApplicationPrediction() {
           </div>
         }
       />
-      {hasChart && result && (
-        <section
-          className="workspace-panel backlog-panel"
-          aria-labelledby="backlog-title"
-        >
-          <h2 id="backlog-title">Backlog for this filing group</h2>
-          <p className="backlog-description">
-            Actual and estimated applications pending by month
-          </p>
-          <BurnDownChart burnDownData={result.burnDownData} />
-        </section>
+      {(hasChart || hasOfficeHistory) && (
+        <div className="chart-grid">
+          {hasChart && result && submittedLabel && (
+            <ChartPanel
+              headingId="backlog-title"
+              title="Backlog for this filing group"
+              description={submittedLabel}
+            >
+              <BurnDownChart burnDownData={result.burnDownData} />
+            </ChartPanel>
+          )}
+          {hasOfficeHistory && trends && submittedSelection && (
+            <OfficeActivityChart
+              months={trends.months}
+              selection={submittedSelection}
+            />
+          )}
+        </div>
       )}
       {trends && activity && submittedSelection && (
         <OfficeTrendsPanel

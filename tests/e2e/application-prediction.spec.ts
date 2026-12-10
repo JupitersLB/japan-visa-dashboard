@@ -153,7 +153,7 @@ const expectPredictionRequest = (
   expect(request.searchParams.get('submitted_from')).toBeTruthy()
 }
 
-test('loads the default example and matching form on desktop @har:prediction-default', async ({
+test('loads the forecast for the preselected filing details on desktop @har:prediction-default', async ({
   page,
 }) => {
   const predictionRequest = await openPredictionPageWithHar(
@@ -161,13 +161,13 @@ test('loads the default example and matching form on desktop @har:prediction-def
     'prediction-default'
   )
 
-  await expect(page.getByText('Example forecast')).toBeVisible()
   await expect(page.getByTestId('submitted-filters')).toHaveCount(0)
   await expect(
     page.getByRole('textbox', { name: 'Submission month' })
   ).toHaveValue('January 2026')
   const estimate = page.getByTestId('prediction-estimation-value')
   await expect(estimate).toHaveText(recordedEstimationPattern)
+  await expect(page.getByText(/example forecast/i)).toHaveCount(0)
   await expect(estimate).toBeInViewport()
   await expect(page.locator('.forecast-implication')).toBeInViewport()
   const banner = page.getByRole('region', { name: 'Processing outlook' })
@@ -314,13 +314,26 @@ test('explains office activity and reconstructed clearance from the same forecas
   await expect(comparison).toContainText(
     'Previous estimate: April 2027, reconstructed using rates through August 2026.'
   )
-  await expect(
-    office.getByTestId('office-activity-chart').locator('canvas')
-  ).toHaveCount(1)
-  const summary = office.getByText('View monthly activity data')
+  const history = page.getByRole('region', {
+    name: 'Office applications by month',
+  })
+  await expect(history).toContainText(
+    'Tokyo · Permanent residence · Oct 2025 – Sep 2026'
+  )
+  const backlog = page.getByRole('region', {
+    name: 'Backlog for this filing group',
+  })
+  await expect(history.locator('canvas')).toHaveCount(1)
+  const mobileBacklog = (await backlog.boundingBox())!
+  const mobileHistory = (await history.boundingBox())!
+  expect(mobileHistory.y).toBeGreaterThan(
+    mobileBacklog.y + mobileBacklog.height
+  )
+
+  const summary = history.getByText('View monthly activity data')
   await summary.focus()
   await page.keyboard.press('Enter')
-  const table = office.getByRole('table', {
+  const table = history.getByRole('table', {
     name: 'Monthly applications received and processed',
   })
   await expect(table.getByRole('row')).toHaveCount(13)
@@ -333,6 +346,24 @@ test('explains office activity and reconstructed clearance from the same forecas
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390
   )
+
+  await summary.click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const desktopBacklog = (await backlog.boundingBox())!
+  const desktopHistory = (await history.boundingBox())!
+  expect(desktopHistory.y).toBeCloseTo(desktopBacklog.y, 0)
+  expect(desktopHistory.x).toBeGreaterThan(
+    desktopBacklog.x + desktopBacklog.width
+  )
+  expect(desktopHistory.width).toBeCloseTo(desktopBacklog.width, 0)
+  const backlogPlot = (await backlog.locator('canvas').boundingBox())!
+  const historyPlot = (await history.locator('canvas').boundingBox())!
+  expect(historyPlot.y).toBeCloseTo(backlogPlot.y, 0)
+  expect(historyPlot.height).toEqual(backlogPlot.height)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(390)
   expect(predictionRequests).toHaveLength(1)
 })
 
@@ -1075,28 +1106,28 @@ for (const scenario of comparisonCases) {
   })
 }
 
-test('keeps a submitted filing group when the example finishes afterward', async ({
+test('keeps a submitted filing group when the initial forecast finishes afterward', async ({
   page,
 }) => {
   await page.route('**/api/meta/latest', (route) =>
     route.fulfill({ json: latestMetadataResponse })
   )
-  let releaseExample!: () => void
-  const waitForExample = new Promise<void>((resolve) => {
-    releaseExample = resolve
+  let releaseInitial!: () => void
+  const waitForInitial = new Promise<void>((resolve) => {
+    releaseInitial = resolve
   })
-  let respondedToExample!: () => void
-  const exampleResponded = new Promise<void>((resolve) => {
-    respondedToExample = resolve
+  let respondedToInitial!: () => void
+  const initialResponded = new Promise<void>((resolve) => {
+    respondedToInitial = resolve
   })
   await page.route('**/api/predictions**', async (route) => {
     const location = new URL(route.request().url()).searchParams.get('location')
     if (location === 'tokyo') {
-      await waitForExample
+      await waitForInitial
       try {
         await route.fulfill({ json: predictionResponse })
       } finally {
-        respondedToExample()
+        respondedToInitial()
       }
     } else {
       await route.fulfill({
@@ -1119,8 +1150,8 @@ test('keeps a submitted filing group when the example finishes afterward', async
     '2025-03-01T00:00:00.000+09:00'
   )
   expect(request.searchParams.get('location')).toBe('osaka')
-  releaseExample()
-  await exampleResponded
+  releaseInitial()
+  await initialResponded
   await expect(
     page.getByRole('heading', { name: 'Processing outlook' })
   ).toBeFocused()

@@ -14,7 +14,6 @@ type ForecastPanelProps = {
   headingRef: RefObject<HTMLHeadingElement | null>
   form: ReactNode
   publicationNotice: ReactNode
-  isExample: boolean
   hasChart: boolean
   activity?: ReturnType<typeof officeActivity>
   applicationType?: string
@@ -45,7 +44,6 @@ export function ForecastPanel({
   headingRef,
   form,
   publicationNotice,
-  isExample,
   hasChart,
   activity,
   applicationType,
@@ -134,24 +132,15 @@ export function ForecastPanel({
       {form}
       {publicationNotice}
       <div className="forecast-results">
-        {submittedLabel ? (
+        {submittedLabel && (
           <p className="forecast-selection">
             <strong>
               {displayedResult
-                ? isExample
-                  ? 'Showing example forecast for'
-                  : 'Showing forecast for'
+                ? 'Showing forecast for'
                 : 'Forecast requested for'}
             </strong>{' '}
             <span data-testid="submitted-filters">{submittedLabel}</span>
           </p>
-        ) : (
-          isExample &&
-          result && (
-            <p className="forecast-selection">
-              <strong>Example forecast</strong>
-            </p>
-          )
         )}
         <div className="forecast-overview">
           <PredictionDisplay

@@ -1,6 +1,5 @@
 import type { DateTime } from 'luxon'
 import type { OfficeTrends } from '@/utils/types'
-import { OfficeActivityChart } from './OfficeActivityChart'
 import {
   activityChange,
   activityNumber,
@@ -68,32 +67,32 @@ export function OfficeTrendsPanel({
         </p>
       </div>
       <div className="office-panel-content">
-        <div className="office-narrative">
-          <div className="office-pace">
-            <div data-tone={monthly.tone}>
-              <h3>Latest month vs prior month</h3>
-              <p className="office-pace-change">{monthly.change}</p>
-              <p>
-                {monthName} {formatActivityCount(processed)} · {previousMonth}{' '}
-                {formatActivityCount(previous)}
-              </p>
-            </div>
-            <div data-tone={recent.tone}>
-              <h3>Three-month processing pace</h3>
-              <p className="office-pace-change">{recent.change}</p>
-              <p>
-                {latestPeriod}{' '}
-                {latestAverage === null
-                  ? 'unavailable'
-                  : `${formatActivityCount(latestAverage)}/month`}
-                {' · '}
-                {priorPeriod}{' '}
-                {priorAverage === null
-                  ? 'unavailable'
-                  : `${formatActivityCount(priorAverage)}/month`}
-              </p>
-            </div>
+        <div className="office-pace">
+          <div data-tone={monthly.tone}>
+            <h3>Latest month vs prior month</h3>
+            <p className="office-pace-change">{monthly.change}</p>
+            <p>
+              {monthName} {formatActivityCount(processed)} · {previousMonth}{' '}
+              {formatActivityCount(previous)}
+            </p>
           </div>
+          <div data-tone={recent.tone}>
+            <h3>Three-month processing pace</h3>
+            <p className="office-pace-change">{recent.change}</p>
+            <p>
+              {latestPeriod}{' '}
+              {latestAverage === null
+                ? 'unavailable'
+                : `${formatActivityCount(latestAverage)}/month`}
+              {' · '}
+              {priorPeriod}{' '}
+              {priorAverage === null
+                ? 'unavailable'
+                : `${formatActivityCount(priorAverage)}/month`}
+            </p>
+          </div>
+        </div>
+        <div className="office-intake">
           <h3 className="office-intake-title">Intake and net flow</h3>
           {intakeHeadline && (
             <p className="office-intake-context">
@@ -172,7 +171,6 @@ export function OfficeTrendsPanel({
             </p>
           )}
         </div>
-        <OfficeActivityChart months={trends.months} />
       </div>
     </section>
   )

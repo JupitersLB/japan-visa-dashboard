@@ -11,8 +11,8 @@ export const PredictionForm: FC<{
   onFormSubmit: (formData: PredictionFormData) => void
   latestMonth: DateTime | null
   form: UseFormReturn<PredictionFormData>
-  exampleDate: DateTime | null
-}> = ({ onFormSubmit, latestMonth, form, exampleDate }) => {
+  initialDate: DateTime | null
+}> = ({ onFormSubmit, latestMonth, form, initialDate }) => {
   return (
     <FormProvider {...form}>
       <form
@@ -51,11 +51,11 @@ export const PredictionForm: FC<{
             />
           )}
         </FieldWrapper>
-        {latestMonth && exampleDate ? (
+        {latestMonth && initialDate ? (
           <FieldWrapper<DateTime | null>
             name="date"
             label="Submission month"
-            defaultValue={exampleDate}
+            defaultValue={initialDate}
           >
             {({ value, onChange }) => (
               <DatePickerWrapper
