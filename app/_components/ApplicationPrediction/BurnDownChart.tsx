@@ -1,224 +1,166 @@
-import React, { FC } from 'react'
+import { memo } from 'react'
 import { JBChart } from '../graphing/JBChart'
-import { GraphPlaceholder } from './GraphPlaceholder'
-import { isPresent } from '@/utils/isPresent'
 import type { TooltipComponentFormatterCallbackParams } from 'echarts'
-import { colors } from '@/utils/tailwind'
-import { IBurnDownHash, PredictedData } from '@/utils/types'
+import type { IBurnDownHash, PredictedData } from '@/utils/types'
 
-type TooltipSeriesParam = Extract<
-  TooltipComponentFormatterCallbackParams,
-  readonly unknown[]
->[number]
-
-type EncodedTooltipSeriesParam = TooltipSeriesParam & {
-  encode?: {
-    y?: Array<keyof IBurnDownHash | number>
-  }
-}
-
-const getTooltipValue = (
-  data: IBurnDownHash,
-  param: EncodedTooltipSeriesParam
-) => {
-  const yKey = param.encode?.y?.[0]
-  if (typeof yKey === 'string') return data[yKey]
-  if (typeof yKey === 'number') return Object.values(data)[yKey]
-
-  return null
-}
+const series = [
+  {
+    key: 'remainingActual',
+    label: 'Historical',
+    color: '#f4b099',
+    line: 'solid',
+  },
+  {
+    key: 'remainingAveragePredictedBurn',
+    label: 'Average projection',
+    color: '#c6b0ff',
+    line: 'dashed',
+  },
+  {
+    key: 'remainingWeightedPredictedBurn',
+    label: 'Weighted projection',
+    color: '#89d9cf',
+    line: 'dotted',
+  },
+] as const
+const numberFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 0 })
 
 const formatTooltip = (params: TooltipComponentFormatterCallbackParams) => {
-  if (!Array.isArray(params)) return ''
-  // Safely handle the value extraction
-  const value = params[0]?.value
-  if (typeof value !== 'object' || value === null) return ''
-
-  const data = value as IBurnDownHash
-  const rows = params.reduce((acc: string[], cur) => {
-    const seriesValue = getTooltipValue(data, cur as EncodedTooltipSeriesParam)
-    if (!isPresent(seriesValue) || typeof seriesValue !== 'number') return acc
-
-    acc.push(
-      `<div style="color: ${cur.color};">${cur.marker} ${
-        cur.seriesName
-      }: ${seriesValue.toFixed()}</div>`
-    )
-    return acc
-  }, [])
-  return `<div>${data.month}</div>${rows.join('')}`
+  const data = Array.isArray(params) ? params[0]?.value : null
+  if (!data || typeof data !== 'object' || !('month' in data)) return ''
+  const row = data as IBurnDownHash
+  return [
+    row.month,
+    ...series.flatMap(({ key, label }) => {
+      const value = row[key]
+      return typeof value === 'number'
+        ? [`${label}: ${numberFormat.format(value)}`]
+        : []
+    }),
+  ].join('\n')
 }
 
-export const BurnDownChart: FC<{
+export const BurnDownChart = memo(function BurnDownChart({
+  burnDownData,
+}: {
   burnDownData: PredictedData['burnDownData']
-}> = ({ burnDownData }) => {
-  if (!burnDownData || burnDownData.length === 0) {
-    return <GraphPlaceholder />
+}) {
+  // The API emits the historical reading and the starting projection as
+  // separate rows for the same month. Present them at one point on the axis.
+  const months = new Map<string, IBurnDownHash>()
+  for (const row of burnDownData) {
+    const previous = months.get(row.month)
+    months.set(
+      row.month,
+      previous
+        ? {
+            month: row.month,
+            remainingActual: row.remainingActual ?? previous.remainingActual,
+            remainingAveragePredictedBurn:
+              row.remainingAveragePredictedBurn ??
+              previous.remainingAveragePredictedBurn,
+            remainingWeightedPredictedBurn:
+              row.remainingWeightedPredictedBurn ??
+              previous.remainingWeightedPredictedBurn,
+          }
+        : row
+    )
   }
+  const chartRows = [...months.values()]
 
   return (
-    <div data-testid="prediction-chart" className="w-full h-full">
-      <JBChart
-        dataset={{
-          source: burnDownData,
-        }}
-        tooltip={{
-          trigger: 'axis',
-          backgroundColor: colors.background.DEFAULT,
-          borderColor: 'none',
-          textStyle: {
-            color: colors.foreground.DEFAULT,
-          },
-          formatter: formatTooltip,
-        }}
-        grid={{
-          top: 20,
-          bottom: 60,
-          left: 50,
-          right: 50,
-        }}
-        legend={{
-          type: 'plain',
-          textStyle: {
-            color: colors.foreground.DEFAULT,
-            fontSize: 12,
-          },
-          itemWidth: 16,
-          itemHeight: 10,
-          selectedMode: false,
-        }}
-        series={[
-          {
+    <div className="chart-result" data-testid="prediction-chart">
+      <ul className="chart-legend" aria-label="Chart series">
+        {series.map(({ key, label, color, line }) => (
+          <li key={key}>
+            <span
+              aria-hidden="true"
+              style={{ borderColor: color, borderTopStyle: line }}
+            />
+            {label}
+          </li>
+        ))}
+      </ul>
+      <div className="chart-canvas" aria-hidden="true">
+        <JBChart
+          dataset={{ source: chartRows }}
+          tooltip={{
+            trigger: 'axis',
+            renderMode: 'richText',
+            confine: true,
+            backgroundColor: '#211b31',
+            borderColor: '#5c4d74',
+            textStyle: { color: '#f4eef9', fontSize: 12 },
+            formatter: formatTooltip,
+          }}
+          grid={{ top: 10, bottom: 4, left: 6, right: 16, containLabel: true }}
+          series={series.map(({ key, label, color, line }) => ({
             type: 'line',
-            name: 'Remaining',
-            smooth: false,
-            showSymbol: true,
+            name: label,
+            showSymbol: line === 'solid' || chartRows.length === 1,
             symbol: 'circle',
-            encode: { x: 'month', y: 'remainingActual' },
-            lineStyle: {
-              color: colors.primary.DEFAULT,
-              width: 2,
+            symbolSize: 5,
+            encode: { x: 'month', y: key },
+            lineStyle: { color, width: 2.5, type: line },
+            itemStyle: { color },
+          }))}
+          xAxis={{
+            type: 'category',
+            axisLabel: { color: '#c3b9d0', hideOverlap: true, fontSize: 11 },
+            axisTick: { show: false },
+            axisLine: { lineStyle: { color: '#4c405d' } },
+          }}
+          yAxis={{
+            type: 'value',
+            min: 0,
+            minInterval: 1,
+            splitNumber: 4,
+            splitLine: { lineStyle: { color: '#332a44', type: 'dashed' } },
+            axisLabel: {
+              color: '#c3b9d0',
+              fontSize: 11,
+              formatter: (value: number) => numberFormat.format(value),
             },
-            itemStyle: {
-              color: colors.primary.DEFAULT,
-            },
-          },
-          {
-            type: 'line',
-            name: 'Predicted Average',
-            smooth: true,
-            showSymbol: false,
-            symbol: 'circle',
-            encode: { x: 'month', y: 'remainingAveragePredictedBurn' },
-            lineStyle: {
-              color: colors.primary.light,
-              width: 2,
-              type: 'dashed',
-            },
-            itemStyle: {
-              color: colors.primary.light,
-            },
-          },
-          {
-            type: 'line',
-            name: 'Predicted Weighted',
-            smooth: true,
-            showSymbol: false,
-            symbol: 'circle',
-            encode: { x: 'month', y: 'remainingWeightedPredictedBurn' },
-            lineStyle: {
-              color: colors.primary.dark,
-              width: 2,
-              type: 'dashed',
-            },
-            itemStyle: {
-              color: colors.primary.dark,
-            },
-          },
-        ]}
-        xAxis={{
-          type: 'category',
-          boundaryGap: false,
-          nameGap: 10,
-          nameTextStyle: {
-            color: 'var(--foreground)',
-            verticalAlign: 'middle',
-          },
-          axisLabel: {
-            fontWeight: 'lighter',
-            color: colors.foreground.DEFAULT,
-          },
-          axisTick: {
-            show: false,
-          },
-          axisLine: {
-            show: true,
-            lineStyle: {
-              color: colors.neutral.DEFAULT,
-            },
-          },
-          splitLine: {
-            show: true,
-            lineStyle: {
-              color: colors.secondary.DEFAULT,
-              type: 'dashed',
-            },
-          },
-        }}
-        yAxis={{
-          type: 'value',
-          nameGap: 40,
-          nameTextStyle: {
-            color: colors.foreground.DEFAULT,
-            align: 'right',
-            padding: [10, 10, 0, 0],
-          },
-          splitLine: {
-            lineStyle: {
-              color: colors.secondary.DEFAULT,
-              type: 'dashed',
-            },
-          },
-          axisTick: {
-            show: false,
-          },
-          axisLine: {
-            show: false,
-          },
-          axisLabel: {
-            color: colors.foreground.DEFAULT,
-            fontWeight: 'lighter',
-          },
-        }}
-        media={[
-          {
-            query: { maxWidth: 500 },
-            option: {
-              legend: {
-                orient: 'horizontal',
-                bottom: 10,
-                left: 'center',
-              },
-              grid: {
-                bottom: 100,
-              },
-            },
-          },
-          {
-            query: { minWidth: 501 },
-            option: {
-              legend: {
-                orient: 'horizontal',
-                bottom: 10,
-                left: 'center',
-              },
-              grid: {
-                bottom: 60,
-              },
-            },
-          },
-        ]}
-      />
+          }}
+        />
+      </div>
+      <details className="chart-data">
+        <summary>View chart data</summary>
+        <table>
+          <caption className="sr-only">
+            Pending applications by month and series
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              {series.map(({ key, label }) => (
+                <th scope="col" key={key}>
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {chartRows.map((row) => (
+              <tr key={row.month}>
+                <th scope="row">{row.month}</th>
+                {series.map(({ key }) => {
+                  const value = row[key]
+                  return (
+                    <td key={key}>
+                      {typeof value === 'number' ? (
+                        numberFormat.format(value)
+                      ) : (
+                        <span aria-label="Unavailable">—</span>
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </div>
   )
-}
+})

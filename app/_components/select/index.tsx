@@ -19,19 +19,22 @@ const getCustomStyles = <
 >(): StylesConfig<TOption, TIsMulti> => ({
   control: (styles, { isFocused }) => ({
     ...styles,
-    padding: '0.5rem 0.75rem',
+    padding: '0 0.875rem',
     width: '100%',
-    backgroundColor: 'transparent',
+    backgroundColor: 'var(--field-surface)',
     color: 'var(--foreground)',
     borderWidth: '1px',
     borderStyle: 'solid',
-    borderColor: isFocused ? 'var(--primary-dark)' : 'var(--secondary)',
-    borderRadius: '0.375rem',
+    borderColor: isFocused ? 'var(--focus)' : 'var(--secondary)',
+    borderRadius: '0.625rem',
     outline: 'none',
-    boxShadow: isFocused ? '0 0 0 1px var(--primary-dark)' : 'none',
-    minHeight: 'unset',
+    boxShadow: isFocused ? '0 0 0 2px var(--focus-ring)' : 'none',
+    minHeight: '2.875rem',
+    fontSize: '0.9375rem',
+    cursor: 'pointer',
+    transition: 'border-color 160ms, box-shadow 160ms',
     '&:hover': {
-      borderColor: 'none',
+      borderColor: isFocused ? 'var(--focus)' : 'var(--muted)',
     },
   }),
   menu: (styles) => ({
@@ -39,9 +42,9 @@ const getCustomStyles = <
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: 'var(--secondary)',
-    borderRadius: '0.375rem',
+    borderRadius: '0.625rem',
     marginTop: '4px',
-    zIndex: 2,
+    zIndex: 3,
     overflow: 'hidden',
   }),
   menuList: (styles) => ({
@@ -82,7 +85,7 @@ const getCustomStyles = <
     ...styles,
     padding: 0,
     svg: {
-      fill: isFocused ? 'var(--primary-dark)' : 'var(--secondary)',
+      fill: isFocused ? 'var(--focus)' : 'var(--muted)',
     },
   }),
 })

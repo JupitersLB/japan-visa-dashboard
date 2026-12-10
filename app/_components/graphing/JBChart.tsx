@@ -21,7 +21,13 @@ import type {
   XAXisComponentOption,
   YAXisComponentOption,
 } from 'echarts'
-import React, { useRef, FC, useEffect, useCallback, useMemo } from 'react'
+import React, {
+  useRef,
+  FC,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from 'react'
 
 echarts.use([
   LineChart,
@@ -32,6 +38,14 @@ echarts.use([
   TooltipComponent,
   CanvasRenderer,
 ])
+
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
+
+function subscribeToMotionPreference(onChange: () => void) {
+  const preference = window.matchMedia(reducedMotionQuery)
+  preference.addEventListener('change', onChange)
+  return () => preference.removeEventListener('change', onChange)
+}
 
 export const JBChart: FC<{
   series: SeriesOption | SeriesOption[]
@@ -56,9 +70,17 @@ export const JBChart: FC<{
 }) => {
   const chartRef = useRef<HTMLDivElement | null>(null)
   const chartInstanceRef = useRef<CoreECharts | null>(null)
+  const reducedMotion = useSyncExternalStore(
+    subscribeToMotionPreference,
+    () => window.matchMedia(reducedMotionQuery).matches,
+    () => true
+  )
   const chartOption = useMemo<EChartsOption>(
     () => ({
       series,
+      animation: !reducedMotion,
+      animationDuration: 620,
+      animationDurationUpdate: 360,
       ...(dataset && { dataset }),
       ...(tooltip && { tooltip }),
       ...(dataZoom && { dataZoom }),
@@ -68,17 +90,32 @@ export const JBChart: FC<{
       ...(legend && { legend }),
       ...(media && { media }),
     }),
-    [series, tooltip, dataZoom, grid, xAxis, yAxis, dataset, legend, media]
+    [
+      series,
+      reducedMotion,
+      tooltip,
+      dataZoom,
+      grid,
+      xAxis,
+      yAxis,
+      dataset,
+      legend,
+      media,
+    ]
   )
 
   // Initialize the chart
   useEffect(() => {
     if (!chartRef.current) return
 
-    const chart = echarts.init(chartRef.current)
+    const chartHost = chartRef.current
+    const chart = echarts.init(chartHost)
+    const resizeObserver = new ResizeObserver(() => chart.resize())
+    resizeObserver.observe(chartHost)
     chartInstanceRef.current = chart
 
     return () => {
+      resizeObserver.disconnect()
       chart.dispose()
       chartInstanceRef.current = null
     }
@@ -91,20 +128,6 @@ export const JBChart: FC<{
       chart.setOption(chartOption)
     }
   }, [chartOption])
-
-  // Handle window resize
-  const handleResize = useCallback(() => {
-    if (chartInstanceRef.current) {
-      chartInstanceRef.current.resize()
-    }
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener('resize', handleResize)
-    return () => {
-      window.removeEventListener('resize', handleResize)
-    }
-  }, [handleResize])
 
   return <div ref={chartRef} className="w-full h-full" />
 }

@@ -1,18 +1,16 @@
 'use client'
 
-import React, { FC, useState } from 'react'
+import { useState } from 'react'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import { PredictedData, PredictionFormData } from '@/utils/types'
+import type { PredictionFormData } from '@/utils/types'
+import { locationOptions, applicationTypeOptions } from '@/utils/options'
 import { useJBQuery } from '../queryWrappers'
-import { BurnDownChart } from './BurnDownChart'
 import { PredictionForm } from './PredictionForm'
-import { PredictionDisplay } from './PredictionDate'
-import { WaitForLoad } from '../WaitForLoad'
-import { DateGraphSkeleton } from './DateGraphSkeleton'
+import { ForecastPanel, type ForecastResult } from './ForecastPanel'
 import {
-  BackendPredictionResponse,
-  LatestMetadataResponse,
+  type BackendPredictionResponse,
+  type LatestMetadataResponse,
   mapPredictionResponse,
 } from '@/utils/backendApi'
 
@@ -25,8 +23,8 @@ const refreshOptions = {
 }
 
 type SubmittedFilters = {
-  location: string
-  application_type: string
+  location: PredictionFormData['location']['value']
+  application_type: PredictionFormData['application_type']['value']
   submitted_from: string
 }
 
@@ -40,9 +38,13 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return response.json()
 }
 
-export const ApplicationPrediction: FC = () => {
+export function ApplicationPrediction() {
   const queryClient = useQueryClient()
   const [submitted, setSubmitted] = useState<SubmittedFilters | null>(null)
+  const [lastForecast, setLastForecast] = useState<{
+    filters: SubmittedFilters
+    result: ForecastResult
+  } | null>(null)
   const metadata = useJBQuery<LatestMetadataResponse>({
     queryKey: ['immigration stats', 'latest'],
     queryFn: ({ signal }) =>
@@ -51,15 +53,12 @@ export const ApplicationPrediction: FC = () => {
   })
   const latest = metadata.data
   const latestMonth = latest ? DateTime.fromISO(latest.latest_month) : null
+  const reportingMonth = latestMonth?.toFormat('MMMM yyyy')
 
-  const {
-    data: prediction,
-    error: predictionError,
-    isLoading: isLoadingPrediction,
-  } = useJBQuery<PredictedData>({
+  const prediction = useJBQuery<ForecastResult>({
     queryKey: ['prediction', submitted, latest?.latest_date],
     queryFn:
-      submitted && latest
+      submitted && latest && reportingMonth
         ? async ({ signal }) => {
             const params = new URLSearchParams({
               ...submitted,
@@ -69,12 +68,36 @@ export const ApplicationPrediction: FC = () => {
               `/api/predictions?${params}`,
               signal
             )
-            return mapPredictionResponse(data)
+            return { ...mapPredictionResponse(data), reportingMonth }
           }
         : skipToken,
     ...refreshOptions,
     retry: false,
   })
+
+  // A new reporting month changes the query key. Keep the last result only for
+  // this submission, including when the new request fails.
+  if (
+    submitted &&
+    prediction.data &&
+    (lastForecast?.filters !== submitted ||
+      lastForecast.result !== prediction.data)
+  ) {
+    setLastForecast({ filters: submitted, result: prediction.data })
+  }
+  const result =
+    prediction.data ??
+    (lastForecast?.filters === submitted ? lastForecast?.result : undefined)
+
+  const mobileForecastStatus = prediction.isPaused
+    ? 'Waiting for a connection…'
+    : prediction.isFetching
+      ? result
+        ? 'Refreshing forecast…'
+        : 'Requesting forecast…'
+      : prediction.isError
+        ? 'Forecast request failed'
+        : 'Forecast received'
 
   const handleFormSubmit = (formData: PredictionFormData) => {
     const date = formData.date
@@ -93,77 +116,88 @@ export const ApplicationPrediction: FC = () => {
     setSubmitted(filters)
   }
 
-  const predictionErrorMessage =
-    predictionError?.cause === 504
-      ? 'The prediction request timed out. Please try again.'
-      : 'The prediction request failed. Please try again.'
+  const submittedLabel =
+    submitted &&
+    [
+      locationOptions.find(({ value }) => value === submitted.location)?.label,
+      applicationTypeOptions.find(
+        ({ value }) => value === submitted.application_type
+      )?.label,
+      `Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`,
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
-    <div className="flex w-full flex-col items-center justify-center h-full bg-background text-foreground md:p-8">
-      <div className="w-full flex flex-col md:grid md:grid-cols-3 gap-4 md:gap-8">
-        <div className="col-span-1 bg-neutral p-6 rounded-lg">
-          <PredictionForm
-            onFormSubmit={handleFormSubmit}
-            latestMonth={latestMonth}
-          />
-          <p className="mt-4 text-sm" role="status">
-            {latestMonth ? (
-              <>
-                Data through {latestMonth.toFormat('MMMM yyyy')} ·{' '}
-                <a
-                  className="underline"
-                  href="https://www.e-stat.go.jp/dbview?sid=0003449073"
-                >
-                  e-Stat
-                </a>
-              </>
-            ) : (
-              !metadata.isError && 'Checking the latest published month…'
-            )}
-          </p>
-          {metadata.isError && (
-            <p role="alert" className="mt-2 text-sm">
-              Couldn’t check the latest published month.{' '}
-              <button
-                className="underline"
-                onClick={() => void metadata.refetch()}
-              >
-                Retry
-              </button>
-            </p>
-          )}
-          {predictionError && (
-            <p
-              role="alert"
-              data-testid="prediction-error"
-              className="mt-4 text-sm text-red-400"
-            >
-              {predictionErrorMessage}
-            </p>
-          )}
+    <div className="forecast-workspace">
+      <section
+        className="workspace-panel application-panel"
+        aria-labelledby="application-title"
+      >
+        <div className="panel-heading">
+          <h2 id="application-title">Application details</h2>
         </div>
-
-        <WaitForLoad
-          isLoading={isLoadingPrediction}
-          loadingComponent={<DateGraphSkeleton />}
-        >
-          <div className="col-span-2 flex flex-col gap-4">
-            <div className="bg-neutral p-6 rounded-lg">
-              <PredictionDisplay
-                averagePrediction={
-                  prediction?.predictedZeroMonthAverage || null
-                }
-                weightedPrediction={
-                  prediction?.predictedZeroMonthWeighted || null
-                }
-              />
-            </div>
-            <div className="bg-neutral p-6 rounded-lg h-96">
-              <BurnDownChart burnDownData={prediction?.burnDownData || []} />
+        <PredictionForm
+          onFormSubmit={handleFormSubmit}
+          latestMonth={latestMonth}
+        />
+        {submitted && (
+          <div className="mobile-forecast-status">
+            <span aria-hidden="true">{mobileForecastStatus}</span>
+            <a href="#forecast-title">
+              View forecast <span aria-hidden="true">↓</span>
+            </a>
+          </div>
+        )}
+        <div className="source-status">
+          <div className="flex items-start gap-3">
+            <span className="source-status-icon" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="source-status-label">Publication status</p>
+              <p role="status" data-testid="publication-status">
+                {metadata.isFetching
+                  ? reportingMonth
+                    ? `Data through ${reportingMonth} · Checking for updates…`
+                    : 'Checking the latest published month…'
+                  : reportingMonth
+                    ? `Data through ${reportingMonth}`
+                    : metadata.isPaused
+                      ? 'Waiting for a connection…'
+                      : 'Reporting month unavailable'}
+              </p>
+              {metadata.isError && !metadata.isFetching && (
+                <div className="source-warning">
+                  <p role="alert">Couldn’t check the latest published month.</p>
+                  <button
+                    className="text-action"
+                    onClick={() => void metadata.refetch()}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-        </WaitForLoad>
-      </div>
+        </div>
+      </section>
+      <ForecastPanel
+        submittedLabel={submittedLabel}
+        reportingMonth={reportingMonth}
+        publicationStatus={
+          reportingMonth
+            ? 'ready'
+            : metadata.isFetching
+              ? 'checking'
+              : metadata.isPaused
+                ? 'paused'
+                : 'unavailable'
+        }
+        result={result}
+        isFetching={prediction.isFetching}
+        isPaused={prediction.isPaused}
+        error={prediction.error}
+        onRetry={() => void prediction.refetch()}
+      />
     </div>
   )
 }

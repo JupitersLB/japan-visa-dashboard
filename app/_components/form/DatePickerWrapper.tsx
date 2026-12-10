@@ -4,6 +4,7 @@ import 'react-datepicker/dist/react-datepicker.css'
 import { DateTime } from 'luxon'
 
 interface DatePickerWrapperProps {
+  id?: string
   value: DateTime | null
   onChange: (value: DateTime | null) => void
   placeholder?: string
@@ -12,6 +13,7 @@ interface DatePickerWrapperProps {
 }
 
 export const DatePickerWrapper: FC<DatePickerWrapperProps> = ({
+  id,
   value,
   onChange,
   placeholder = 'Select a month',
@@ -20,6 +22,8 @@ export const DatePickerWrapper: FC<DatePickerWrapperProps> = ({
 }) => (
   <div data-testid={testId}>
     <DatePicker
+      id={id}
+      showIcon
       selected={value ? value.toJSDate() : null}
       onChange={(date: Date | null) => {
         if (date) {

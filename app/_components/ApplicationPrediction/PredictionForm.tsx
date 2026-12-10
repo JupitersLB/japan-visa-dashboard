@@ -12,7 +12,7 @@ const initialValues: Pick<PredictionFormData, 'location' | 'application_type'> =
     location: { value: 'tokyo', label: 'Tokyo' },
     application_type: {
       value: 'permanent_residence',
-      label: 'Permanent Resident',
+      label: 'Permanent residence',
     },
   }
 
@@ -26,14 +26,15 @@ export const PredictionForm: FC<{
       defaultValues={initialValues}
       submitButton={
         <button
+          type="submit"
           disabled={!latestMonth}
           data-testid="prediction-submit"
-          className="disabled:opacity-50 px-4 py-2 bg-primary-dark hover:bg-highlight text-foreground rounded-md"
+          className="forecast-submit"
         >
-          Submit
+          Run forecast <span aria-hidden="true">↗</span>
         </button>
       }
-      className="p-4 w-full rounded-lg flex flex-col gap-4 border border-secondary"
+      className="application-form"
     >
       <FieldWrapper<PredictionFormData['location']>
         name="location"
@@ -53,7 +54,7 @@ export const PredictionForm: FC<{
       </FieldWrapper>
       <FieldWrapper<PredictionFormData['application_type']>
         name="application_type"
-        label="Application Type"
+        label="Application type"
       >
         {({ value, onChange }) => (
           <JBSelect
@@ -67,10 +68,10 @@ export const PredictionForm: FC<{
           />
         )}
       </FieldWrapper>
-      {latestMonth && (
+      {latestMonth ? (
         <FieldWrapper<DateTime | null>
           name="date"
-          label="Submission Date"
+          label="Submission month"
           defaultValue={DateTime.min(
             latestMonth,
             DateTime.now().startOf('year')
@@ -78,6 +79,7 @@ export const PredictionForm: FC<{
         >
           {({ value, onChange }) => (
             <DatePickerWrapper
+              id="date"
               testId="submission-date-input"
               onChange={onChange}
               value={value}
@@ -85,6 +87,17 @@ export const PredictionForm: FC<{
             />
           )}
         </FieldWrapper>
+      ) : (
+        <div className="forecast-field">
+          <label htmlFor="date">Submission month</label>
+          <input
+            id="date"
+            className="submission-unavailable"
+            data-testid="submission-date-input"
+            placeholder="Select a month"
+            disabled
+          />
+        </div>
       )}
     </FormWrapper>
   )

@@ -1,44 +1,39 @@
-import React, { FC } from 'react'
-import { DateTime } from 'luxon'
+import type { DateTime } from 'luxon'
 
-export const PredictionDisplay: FC<{
-  averagePrediction: DateTime | null
-  weightedPrediction: DateTime | null
-}> = ({ averagePrediction, weightedPrediction }) => {
-  const displayText = (() => {
-    const validDates = [averagePrediction, weightedPrediction].filter(
-      (date) => date?.isValid
-    ) as DateTime[]
+export function formatEstimate(
+  averagePrediction?: DateTime | null,
+  weightedPrediction?: DateTime | null
+) {
+  const validDates = [averagePrediction, weightedPrediction]
+    .filter((date): date is DateTime => Boolean(date?.isValid))
+    .sort((a, b) => a.toMillis() - b.toMillis())
+  const months = new Set(validDates.map((date) => date.toFormat('MMMM yyyy')))
+  return [...months].join(' - ')
+}
 
-    if (validDates.length === 0) return '-'
-
-    if (
-      validDates.length === 1 ||
-      validDates[0].toFormat('MMMM yyyy') ===
-        validDates[1]?.toFormat('MMMM yyyy')
-    ) {
-      return validDates[0].toFormat('MMMM yyyy')
-    }
-
-    validDates.sort((a, b) => a.toMillis() - b.toMillis())
-
-    return `${validDates[0].toFormat('MMMM yyyy')} - ${validDates[1].toFormat(
-      'MMMM yyyy'
-    )}`
-  })()
-
+export function PredictionDisplay({
+  estimate,
+  fallback,
+  reportingMonth,
+}: {
+  estimate: string
+  fallback: string
+  reportingMonth?: string
+}) {
   return (
-    <div
-      data-testid="prediction-estimation"
-      className="flex flex-col items-center justify-center text-center rounded-lg text-foreground"
-    >
-      <h2 className="text-base md:text-xl font-semibold">Estimation</h2>
+    <div data-testid="prediction-estimation" className="estimate-card">
+      <h3>Estimated clearance</h3>
       <p
         data-testid="prediction-estimation-value"
-        className="text-lg md:text-2xl font-bold"
+        className={estimate ? 'estimate-value' : 'estimate-unavailable'}
       >
-        {displayText}
+        {estimate || fallback}
       </p>
+      {reportingMonth && (
+        <p className="estimate-cutoff">
+          Processing rates through {reportingMonth}
+        </p>
+      )}
     </div>
   )
 }

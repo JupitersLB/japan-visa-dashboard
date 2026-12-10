@@ -46,7 +46,7 @@ export const FormWrapper = <TFormValues extends FieldValues>({
             ? methods.handleSubmit(onSubmit)
             : preventFormSubmit
         }
-        className={`rounded-lg p-6 text-foreground ${className}`}
+        className={className}
       >
         {children}
         {submitButton}

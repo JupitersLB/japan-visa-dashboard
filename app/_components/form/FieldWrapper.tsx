@@ -25,12 +25,8 @@ export const FieldWrapper = <TFieldValue,>({
   const { control } = useFormContext()
 
   return (
-    <div className="flex flex-col space-y-2">
-      {label && (
-        <label htmlFor={name} className="text-sm font-medium text-foreground">
-          {label}
-        </label>
-      )}
+    <div className="forecast-field">
+      {label && <label htmlFor={name}>{label}</label>}
       <Controller
         name={name}
         defaultValue={defaultValue}

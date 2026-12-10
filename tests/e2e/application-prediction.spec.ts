@@ -122,7 +122,9 @@ test('loads the prediction form with mocked metadata', async ({ page }) => {
   await expect(page.getByTestId('prediction-submit')).toBeVisible()
   await expect(page.getByTestId('prediction-chart-placeholder')).toBeVisible()
   await expect(page.getByTestId('prediction-estimation')).toBeVisible()
-  await expect(page.getByTestId('prediction-estimation-value')).toHaveText('-')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'Awaiting forecast'
+  )
 })
 
 test('submits the default prediction request and renders results @har:prediction-default', async ({
@@ -167,9 +169,7 @@ test('uses changed select values in the prediction request @har:prediction-osaka
   })
 })
 
-test('keeps the placeholder for a successful prediction with no chart data', async ({
-  page,
-}) => {
+test('explains a successful forecast with no chart data', async ({ page }) => {
   const emptyPredictionResponse: BackendPredictionResponse = {
     ...predictionResponse,
     burn_down_data: [],
@@ -181,7 +181,10 @@ test('keeps the placeholder for a successful prediction with no chart data', asy
     emptyPredictionResponse
   )
 
-  await submitPrediction(page, '-')
+  await submitPrediction(page, 'Unavailable')
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'No backlog data for this selection'
+  )
 
   await expect(page.getByTestId('prediction-chart-placeholder')).toBeVisible()
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
@@ -191,6 +194,7 @@ test('keeps the placeholder for a successful prediction with no chart data', asy
 test('shows an inline error when the prediction request times out', async ({
   page,
 }) => {
+  let returnForecast = false
   const pageErrors: Error[] = []
   page.on('pageerror', (error) => pageErrors.push(error))
 
@@ -203,6 +207,10 @@ test('shows an inline error when the prediction request times out', async ({
   })
 
   await page.route('**/api/predictions**', async (route) => {
+    if (returnForecast) {
+      await route.fulfill({ json: predictionResponse })
+      return
+    }
     await route.fulfill({
       status: 504,
       contentType: 'application/json',
@@ -220,7 +228,15 @@ test('shows an inline error when the prediction request times out', async ({
   await expect(page.getByTestId('prediction-error')).toHaveText(
     'The prediction request timed out. Please try again.'
   )
-  await expect(page.getByTestId('prediction-estimation-value')).toHaveText('-')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'Unavailable'
+  )
+  returnForecast = true
+  await page.getByRole('button', { name: 'Retry forecast' }).click()
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(page.getByTestId('prediction-error')).toBeHidden()
   expect(pageErrors).toEqual([])
 })
 
@@ -275,10 +291,14 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   })
   await page.goto('/')
   await expect(page.getByTestId('prediction-submit')).toBeDisabled()
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Checking the latest published month'
+  )
+  await expect(page.getByTestId('prediction-chart')).toBeHidden()
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
   releaseMetadata()
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.getByTestId('publication-status')).toContainText(
     'Data through March 2025'
   )
   expect(predictionRequests).toHaveLength(0)
@@ -288,7 +308,7 @@ test('keeps filters usable during startup and refreshes the submitted prediction
 
   month = '2025-04'
   await page.clock.fastForward(60 * 60 * 1000 + 1)
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.getByTestId('publication-status')).toContainText(
     'Data through April 2025'
   )
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
@@ -326,8 +346,185 @@ test('recovers from unavailable metadata without inventing a cutoff', async ({
   await expect(page.getByTestId('prediction-submit')).toBeDisabled()
   available = true
   await page.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.getByTestId('publication-status')).toContainText(
     'Data through March 2025'
   )
   await expect(page.getByTestId('prediction-submit')).toBeEnabled()
+})
+
+test('shows the real request and submitted filters on a reduced-motion phone layout', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill({ json: latestMetadataResponse })
+  )
+  let releasePrediction!: () => void
+  const waitForPrediction = new Promise<void>((resolve) => {
+    releasePrediction = resolve
+  })
+  await page.route('**/api/predictions**', async (route) => {
+    await waitForPrediction
+    const lastReading = predictionResponse.burn_down_data[2]
+    await route.fulfill({
+      json: {
+        ...predictionResponse,
+        burn_down_data: [
+          ...predictionResponse.burn_down_data.slice(0, 2),
+          {
+            ...lastReading,
+            remaining_average_predicted_burn: null,
+            remaining_weighted_predicted_burn: null,
+          },
+          { ...lastReading, remaining_actual: null },
+        ],
+      },
+    })
+  })
+
+  await page.goto('/')
+  const submit = page.getByRole('button', { name: 'Run forecast' })
+  await expect(submit).toBeEnabled()
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toHaveValue('March 2025')
+
+  const outgoing = page.waitForRequest('**/api/predictions**')
+  await submit.focus()
+  await page.keyboard.press('Enter')
+  const { searchParams } = new URL((await outgoing).url())
+  expect(searchParams.get('stats_to')).toBe(latestMetadataResponse.latest_date)
+  await expect(submit).toBeFocused()
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Requesting forecast'
+  )
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'average and weighted backlog projections using processing rates through March 2025'
+  )
+  await expect(page.getByTestId('prediction-chart')).toBeHidden()
+  const forecastLink = page.getByRole('link', { name: 'View forecast' })
+  await expect(forecastLink).toBeInViewport()
+  await forecastLink.click()
+  await expect(
+    page.getByRole('heading', { name: 'Processing outlook' })
+  ).toBeFocused()
+  await expect(
+    page.locator('.forecast-activity-running span').first()
+  ).toHaveCSS('animation-name', 'none')
+
+  await page.getByRole('combobox', { name: 'Location' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('osaka')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('location-select')).toContainText('Osaka')
+  await expect(page.getByTestId('submitted-filters')).toHaveText(
+    'Tokyo · Permanent residence · Submitted March 2025'
+  )
+
+  releasePrediction()
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Forecast loaded'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(
+    page.getByTestId('prediction-chart').locator('canvas')
+  ).toHaveCount(1)
+  await expect(page.locator('.chart-result')).toHaveCSS(
+    'animation-name',
+    'none'
+  )
+  await page.getByText('View chart data').focus()
+  await page.keyboard.press('Enter')
+  const cutoffRow = page
+    .getByRole('table')
+    .getByRole('row')
+    .filter({ hasText: '2025-03' })
+  await expect(cutoffRow).toHaveCount(1)
+  await expect(cutoffRow.getByRole('cell')).toHaveText(['20', '10', '5'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390
+  )
+})
+
+test('preserves the previous forecast cutoff when a new publication refresh fails', async ({
+  page,
+}) => {
+  await page.clock.install()
+  let updated = false
+  let retrySucceeded = false
+  let releaseRefresh!: () => void
+  const waitForRefresh = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill({
+      json: updated
+        ? {
+            ...latestMetadataResponse,
+            latest_month: '2025-04',
+            latest_date: '2025-04-01T00:00:00+09:00',
+          }
+        : latestMetadataResponse,
+    })
+  )
+  await page.route('**/api/predictions**', async (route) => {
+    const request = new URL(route.request().url())
+    if (
+      request.searchParams.get('stats_to') ===
+      latestMetadataResponse.latest_date
+    ) {
+      await route.fulfill({ json: predictionResponse })
+      return
+    }
+    await waitForRefresh
+    await route.fulfill(
+      retrySucceeded
+        ? {
+            json: {
+              ...predictionResponse,
+              predicted_zero_month_average: '2025-06',
+              predicted_zero_month_weighted: '2025-06',
+            },
+          }
+        : { status: 504, json: {} }
+    )
+  })
+
+  await page.goto('/')
+  await submitPrediction(page)
+  updated = true
+  await page.clock.fastForward(60 * 60 * 1000 + 1)
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Refreshing forecast'
+  )
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Showing the forecast based on rates through March 2025 while we request an update using rates through April 2025'
+  )
+  await expect(page.getByTestId('prediction-estimation')).toContainText(
+    'Processing rates through March 2025'
+  )
+  await expect(
+    page.getByTestId('prediction-chart').locator('canvas')
+  ).toHaveCount(1)
+  releaseRefresh()
+  await expect(page.getByTestId('prediction-error')).toContainText('timed out')
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Showing the last forecast using processing rates through March 2025'
+  )
+  await expect(page.getByTestId('publication-status')).toHaveText(
+    'Data through April 2025'
+  )
+
+  retrySucceeded = true
+  await page.getByRole('button', { name: 'Retry forecast' }).click()
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'June 2025'
+  )
+  await expect(page.getByTestId('prediction-estimation')).toContainText(
+    'Processing rates through April 2025'
+  )
+  await expect(page.getByTestId('prediction-error')).toBeHidden()
 })
