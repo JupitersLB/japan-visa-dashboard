@@ -41,7 +41,9 @@ export function officeActivity(trends: OfficeTrends) {
   const current = trends.months.at(-1)
   const received = current?.received ?? null
   const processed = current?.processed ?? null
-  const previous = trends.months.at(-2)?.processed ?? null
+  const priorMonth = trends.months.at(-2)
+  const previous = priorMonth?.processed ?? null
+  const previousReceived = priorMonth?.received ?? null
   const latestAverage = monthlyAverage(trends.months.slice(-3), 'processed')
   const priorAverage = monthlyAverage(trends.months.slice(-6, -3), 'processed')
   const recentIntake = monthlyAverage(trends.months.slice(-4, -1), 'received')
@@ -110,6 +112,7 @@ export function officeActivity(trends: OfficeTrends) {
     headline: intakeHeadline ?? processingHeadline ?? flowHeadline,
     summary,
     received,
+    previousReceived,
     processed,
     previous,
     latestAverage,

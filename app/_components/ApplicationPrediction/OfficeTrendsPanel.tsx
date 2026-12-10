@@ -26,6 +26,7 @@ export function OfficeTrendsPanel({
     headline,
     summary,
     received,
+    previousReceived,
     processed,
     previous,
     latestAverage,
@@ -73,6 +74,11 @@ export function OfficeTrendsPanel({
                 }
               >
                 {formatActivityCount(received)}
+              </dd>
+              <dd className="office-metric-note">
+                {received !== null && previousReceived !== null
+                  ? `${activityChange(received, previousReceived)} vs ${previousMonth}`
+                  : `${previousMonth} comparison unavailable`}
               </dd>
             </div>
             <div>

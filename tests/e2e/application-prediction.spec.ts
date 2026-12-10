@@ -63,7 +63,7 @@ const septemberTrends: NonNullable<BackendPredictionResponse['office_trends']> =
       { month: '2026-05', received: 4400, processed: 2800 },
       { month: '2026-06', received: 4500, processed: 3219 },
       { month: '2026-07', received: 4900, processed: 3713 },
-      { month: '2026-08', received: 4700, processed: 3054 },
+    { month: '2026-08', received: 7204, processed: 3054 },
       { month: '2026-09', received: 24239, processed: 2088 },
     ],
     prior_received_record: 7204,
@@ -236,6 +236,7 @@ test('explains office activity and reconstructed clearance from the same forecas
     )
   ).toBeVisible()
   await expect(office).toContainText('24,239')
+  await expect(office.getByText('About 236% more vs August')).toBeVisible()
   await expect(office).toContainText('2,088')
   await expect(office).toContainText('+22,151')
   await expect(office).toContainText('previous high was 7,204')

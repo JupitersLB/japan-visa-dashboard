@@ -65,12 +65,16 @@ describe('office activity', () => {
       latestAverage: null,
       priorAverage: 110,
       previous: null,
+      previousReceived: null,
       priorHigh: null,
       seasonal: null,
       surgeBaseline: null,
     })
     months[10] = { month: '2026-08', received: 0, processed: 0 }
-    expect(officeActivity({ ...trends, months }).latestAverage).toBe(40)
+    expect(officeActivity({ ...trends, months })).toMatchObject({
+      latestAverage: 40,
+      previousReceived: 0,
+    })
   })
 
   it('formats counts for tiny bases and gives zero its own valid comparison', () => {
