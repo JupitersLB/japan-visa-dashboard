@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import type { PredictionFormData } from '@/utils/types'
@@ -65,7 +66,6 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
 export function ApplicationPrediction() {
   const queryClient = useQueryClient()
-  const applicationHeading = useRef<HTMLHeadingElement>(null)
   const forecastHeading = useRef<HTMLHeadingElement>(null)
   const [example, setExample] = useState<{
     date: DateTime
@@ -76,6 +76,11 @@ export function ApplicationPrediction() {
     filters: SubmittedFilters
     result: ForecastResult
   } | null>(null)
+  const form = useForm<PredictionFormData>({ defaultValues: exampleDetails })
+  const [draftLocation, draftApplicationType, draftDate] = useWatch({
+    control: form.control,
+    name: ['location', 'application_type', 'date'],
+  })
   const metadata = useJBQuery<LatestMetadataResponse>({
     queryKey: ['immigration stats', 'latest'],
     queryFn: ({ signal }) =>
@@ -95,6 +100,16 @@ export function ApplicationPrediction() {
     if (filters) setExample({ date, filters })
   }
   const submitted = selection ?? example?.filters
+  const draft = toFilters({
+    location: draftLocation,
+    application_type: draftApplicationType,
+    date: draftDate === undefined ? (example?.date ?? null) : draftDate,
+  })
+  const draftDiffers =
+    submitted &&
+    (draft?.location !== submitted.location ||
+      draft.application_type !== submitted.application_type ||
+      draft.submitted_from !== submitted.submitted_from)
 
   const prediction = useJBQuery<ForecastResult>({
     queryKey: ['prediction', submitted, latest?.latest_date],
@@ -134,6 +149,12 @@ export function ApplicationPrediction() {
     prediction.data ??
     (lastForecast?.filters === submitted ? lastForecast?.result : undefined)
 
+  const showPublicationNotice =
+    (metadata.isError && !metadata.isFetching) ||
+    (reportingMonth &&
+      (metadata.isFetching ||
+        (result && result.reportingMonth !== reportingMonth)))
+
   const trends = result?.officeTrends
   const activity = trends && officeActivity(trends)
   const hasChart =
@@ -172,14 +193,13 @@ export function ApplicationPrediction() {
       .filter(Boolean)
       .join(' · ')
   const submittedLabel =
-    submitted &&
+    draftDiffers &&
     `${submittedSelection} · Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`
 
   return (
     <div className="forecast-workspace">
       <ForecastPanel
         headingRef={forecastHeading}
-        onChangeDetails={() => applicationHeading.current?.focus()}
         isExample={!selection}
         hasChart={hasChart}
         activity={activity}
@@ -200,58 +220,45 @@ export function ApplicationPrediction() {
         isPaused={prediction.isPaused}
         error={prediction.error}
         onRetry={() => void prediction.refetch()}
-      />
-      <section
-        className="workspace-panel application-panel"
-        id="application-details"
-        aria-labelledby="application-title"
-      >
-        <div className="panel-heading">
-          <h2 id="application-title" ref={applicationHeading} tabIndex={-1}>
-            Application details
-          </h2>
-        </div>
-        <PredictionForm
-          onFormSubmit={handleFormSubmit}
-          latestMonth={latestMonth}
-          initialValues={exampleDetails}
-          exampleDate={example?.date ?? null}
-        />
-        <div className="source-status">
-          <div className="flex items-start gap-3">
-            <span className="source-status-icon" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="source-status-label">Publication status</p>
-              <p role="status" data-testid="publication-status">
-                {metadata.isFetching
-                  ? reportingMonth
-                    ? `Data through ${reportingMonth} · Checking for updates…`
-                    : 'Checking the latest published month…'
-                  : reportingMonth
-                    ? `Data through ${reportingMonth}`
-                    : metadata.isPaused
-                      ? 'Waiting for a connection…'
-                      : 'Reporting month unavailable'}
-              </p>
-              {metadata.isError && !metadata.isFetching && (
-                <div className="source-warning">
-                  <p role="alert">Couldn’t check the latest published month.</p>
-                  <button
-                    type="button"
-                    className="text-action"
-                    onClick={() => {
-                      applicationHeading.current?.focus()
-                      void metadata.refetch()
-                    }}
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-            </div>
+        form={
+          <PredictionForm
+            form={form}
+            onFormSubmit={handleFormSubmit}
+            latestMonth={latestMonth}
+            exampleDate={example?.date ?? null}
+          />
+        }
+        publicationNotice={
+          <div className={showPublicationNotice ? 'source-status' : 'sr-only'}>
+            <p role="status" data-testid="publication-status">
+              {metadata.isFetching
+                ? reportingMonth
+                  ? `Data through ${reportingMonth} · Checking for updates…`
+                  : 'Checking the latest published month…'
+                : reportingMonth
+                  ? `Data through ${reportingMonth}`
+                  : metadata.isPaused
+                    ? 'Waiting for a connection…'
+                    : 'Reporting month unavailable'}
+            </p>
+            {metadata.isError && !metadata.isFetching && (
+              <div className="source-warning">
+                <p role="alert">Couldn’t check the latest published month.</p>
+                <button
+                  type="button"
+                  className="text-action"
+                  onClick={() => {
+                    forecastHeading.current?.focus()
+                    void metadata.refetch()
+                  }}
+                >
+                  Retry publication check
+                </button>
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        }
+      />
       {hasChart && result && (
         <section
           className="workspace-panel backlog-panel"

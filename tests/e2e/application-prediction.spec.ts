@@ -161,10 +161,8 @@ test('loads the default example and matching form on desktop @har:prediction-def
     'prediction-default'
   )
 
-  await expect(page.getByText('Example filing group')).toBeVisible()
-  await expect(page.getByTestId('submitted-filters')).toHaveText(
-    'Tokyo · Permanent residence · Submitted January 2026'
-  )
+  await expect(page.getByText('Example forecast')).toBeVisible()
+  await expect(page.getByTestId('submitted-filters')).toHaveCount(0)
   await expect(
     page.getByRole('textbox', { name: 'Submission month' })
   ).toHaveValue('January 2026')
@@ -172,9 +170,30 @@ test('loads the default example and matching form on desktop @har:prediction-def
   await expect(estimate).toHaveText(recordedEstimationPattern)
   await expect(estimate).toBeInViewport()
   await expect(page.locator('.forecast-implication')).toBeInViewport()
-  await expect(
-    page.getByRole('button', { name: 'Change application details' })
-  ).toBeInViewport()
+  const banner = page.getByRole('region', { name: 'Processing outlook' })
+  const controlIds = [
+    'location-select',
+    'application-type-select',
+    'submission-date-input',
+    'prediction-submit',
+  ]
+  const bounds = await Promise.all(
+    controlIds.map(async (id) => {
+      await expect(page.getByTestId(id)).toHaveCount(1)
+      const control = banner.getByTestId(id)
+      await expect(control).toBeInViewport()
+      return (await control.boundingBox())!
+    })
+  )
+  for (const [index, box] of bounds.entries()) {
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.y + box.height).toBeCloseTo(bounds[0].y + bounds[0].height, 0)
+    if (index > 0) {
+      expect(box.x).toBeGreaterThan(
+        bounds[index - 1].x + bounds[index - 1].width
+      )
+    }
+  }
   await expect(page.getByRole('link', { name: 'e-Stat data' })).toHaveCount(0)
   await expect(
     page.getByTestId('prediction-chart').locator('canvas')
@@ -230,8 +249,18 @@ test('explains office activity and reconstructed clearance from the same forecas
   await expect(
     page.getByRole('heading', { name: 'Latest estimate moved 1 month later' })
   ).toBeInViewport()
+  const banner = page.getByRole('region', { name: 'Processing outlook' })
   await expect(
-    page.getByRole('button', { name: 'Change application details' })
+    banner.getByRole('combobox', { name: 'Location' })
+  ).toBeInViewport()
+  await expect(
+    banner.getByRole('combobox', { name: 'Application type' })
+  ).toBeInViewport()
+  await expect(
+    banner.getByRole('textbox', { name: 'Submission month' })
+  ).toBeInViewport()
+  await expect(
+    banner.getByRole('button', { name: 'Update forecast' })
   ).toBeInViewport()
   await expect(
     page.getByText(
@@ -332,6 +361,57 @@ test('uses changed select values in the prediction request @har:prediction-osaka
   })
 })
 
+test('keeps a long mobile draft separate from the displayed forecast until keyboard submit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 750 })
+  const { predictionRequests } = await openPredictionPage(page)
+  const estimate = page.getByTestId('prediction-estimation-value')
+  await expect(estimate).toHaveText('April 2025 - May 2025')
+
+  await page.getByTestId('application-type-select').click()
+  const longOption = page.getByRole('option', {
+    name: 'Residence status acquisition',
+  })
+  await expect(longOption).toBeInViewport()
+  await longOption.click()
+  await expect(page.getByTestId('application-type-select')).toContainText(
+    'Residence status acquisition'
+  )
+
+  const month = page.getByRole('textbox', { name: 'Submission month' })
+  await month.click()
+  const calendar = page.locator('.react-datepicker-popper')
+  await expect(calendar).toBeInViewport({ ratio: 1 })
+  await page.getByRole('option', { name: 'Choose February 2025' }).click()
+  await expect(month).toHaveValue('February 2025')
+  await expect(page.getByTestId('submitted-filters')).toHaveText(
+    'Tokyo · Permanent residence · Submitted March 2025'
+  )
+  await expect(estimate).toHaveText('April 2025 - May 2025')
+  expect(predictionRequests).toHaveLength(1)
+
+  const submit = page.getByRole('button', { name: 'Update forecast' })
+  await month.focus()
+  await page.keyboard.press('Tab')
+  await expect(submit).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(
+    page.getByRole('heading', { name: 'Processing outlook' })
+  ).toBeFocused()
+  await expect.poll(() => predictionRequests.length).toBe(2)
+  expect(predictionRequests[1].searchParams.get('application_type')).toBe(
+    'residence_status_acquisition'
+  )
+  expect(predictionRequests[1].searchParams.get('submitted_from')).toBe(
+    '2025-02-01T00:00:00.000+09:00'
+  )
+  await expect(page.getByTestId('submitted-filters')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320
+  )
+})
+
 test('explains a successful forecast with no chart data', async ({ page }) => {
   const { predictionRequests } = await openPredictionPage(
     page,
@@ -421,8 +501,18 @@ test('keeps keyboard focus through repeated forecast timeout and recovery', asyn
   await expect(page.getByTestId('prediction-error')).toBeVisible()
   await expect(heading).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('combobox', { name: 'Location' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(
-    page.getByRole('button', { name: 'Change application details' })
+    page.getByRole('combobox', { name: 'Application type' })
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'Update forecast' })
   ).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
@@ -435,9 +525,7 @@ test('keeps keyboard focus through repeated forecast timeout and recovery', asyn
   await expect(page.getByTestId('prediction-error')).toBeHidden()
   await expect(heading).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(
-    page.getByRole('button', { name: 'Change application details' })
-  ).toBeFocused()
+  await expect(page.getByRole('combobox', { name: 'Location' })).toBeFocused()
   expect(pageErrors).toEqual([])
 })
 
@@ -573,9 +661,9 @@ test('keeps keyboard focus through repeated metadata failure and recovery', asyn
       .filter({ hasText: 'Couldn’t check the latest published month' })
   ).toBeVisible()
   await expect(page.getByTestId('prediction-submit')).toBeDisabled()
-  const heading = page.getByRole('heading', { name: 'Application details' })
+  const heading = page.getByRole('heading', { name: 'Processing outlook' })
   const location = page.getByRole('combobox', { name: 'Location' })
-  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  const retry = page.getByRole('button', { name: 'Retry publication check' })
   let finishRetry!: () => void
   waitForRetry = new Promise<void>((resolve) => {
     finishRetry = resolve
@@ -658,15 +746,9 @@ test('shows the real request and submitted filters on a reduced-motion phone lay
     'average and weighted backlog projections using processing rates through March 2025'
   )
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
-  const changeDetails = page.getByRole('button', {
-    name: 'Change application details',
-  })
-  await expect(changeDetails).toBeInViewport()
-  await changeDetails.focus()
-  await page.keyboard.press('Enter')
-  await expect(
-    page.getByRole('heading', { name: 'Application details' })
-  ).toBeFocused()
+  const title = page.getByRole('heading', { name: 'Processing outlook' })
+  await expect(title).toBeInViewport()
+  await title.focus()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('combobox', { name: 'Location' })).toBeFocused()
   await expect(
@@ -1030,7 +1112,6 @@ test('keeps a submitted filing group when the example finishes afterward', async
   const outgoing = page.waitForRequest('**/api/predictions**')
   await page.goto('/')
   await outgoing
-  await page.getByRole('button', { name: 'Change application details' }).click()
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
   const request = await submitPrediction(page, 'June 2027')
@@ -1043,10 +1124,8 @@ test('keeps a submitted filing group when the example finishes afterward', async
   await expect(
     page.getByRole('heading', { name: 'Processing outlook' })
   ).toBeFocused()
-  await expect(page.getByText('Selected filing group')).toBeVisible()
-  await expect(page.getByTestId('submitted-filters')).toHaveText(
-    'Osaka · Permanent residence · Submitted March 2025'
-  )
+  await expect(page.getByTestId('submitted-filters')).toHaveCount(0)
+  await expect(page.getByTestId('location-select')).toContainText('Osaka')
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'June 2027'
   )

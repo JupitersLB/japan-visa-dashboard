@@ -31,7 +31,7 @@ export type SelectOption<T> = { value: T; label: string }
 export type PredictionFormData = {
   location: SelectOption<ApplicationLocation>
   application_type: SelectOption<ApplicationType>
-  date: DateTime
+  date: DateTime | null
 }
 
 export interface IBurnDownHash {

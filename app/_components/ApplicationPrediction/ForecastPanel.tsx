@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { DateTime } from 'luxon'
 import type { PredictedData } from '@/utils/types'
 import { formatEstimate, PredictionDisplay } from './PredictionDate'
@@ -12,7 +12,8 @@ export type ForecastResult = PredictedData & {
 
 type ForecastPanelProps = {
   headingRef: RefObject<HTMLHeadingElement | null>
-  onChangeDetails: () => void
+  form: ReactNode
+  publicationNotice: ReactNode
   isExample: boolean
   hasChart: boolean
   activity?: ReturnType<typeof officeActivity>
@@ -42,7 +43,8 @@ function ForecastActivity({ active }: { active: boolean }) {
 
 export function ForecastPanel({
   headingRef,
-  onChangeDetails,
+  form,
+  publicationNotice,
   isExample,
   hasChart,
   activity,
@@ -124,49 +126,53 @@ export function ForecastPanel({
       className="workspace-panel forecast-hero"
       aria-labelledby="forecast-title"
     >
-      <div className="forecast-panel-top">
-        <div className="panel-heading">
-          <h1 id="forecast-title" ref={headingRef} tabIndex={-1}>
-            Processing outlook
-          </h1>
-          <div className="forecast-selection">
-            <span className="selection-status">
-              {isExample ? 'Example filing group' : 'Selected filing group'}
-            </span>
-            {submittedLabel && (
-              <p className="submitted-label" data-testid="submitted-filters">
-                {submittedLabel}
-              </p>
-            )}
-          </div>
-        </div>
-        <button
-          type="button"
-          className="change-details"
-          onClick={onChangeDetails}
-        >
-          Change application details
-        </button>
+      <div className="panel-heading forecast-panel-top">
+        <h1 id="forecast-title" ref={headingRef} tabIndex={-1}>
+          Processing outlook
+        </h1>
       </div>
-      <div className="forecast-overview">
-        <PredictionDisplay
-          estimate={estimate}
-          fallback={
-            displayedResult || showingError
-              ? 'Unavailable'
-              : isFetching || isPaused
-                ? 'In progress'
-                : 'Awaiting forecast'
-          }
-          reportingMonth={displayedResult?.reportingMonth}
-        />
-        {displayedResult && (
-          <ForecastComparison
-            current={displayedResult}
-            previous={displayedResult.officeTrends?.previousForecast}
-            reportingDate={displayedResult.reportingDate}
-          />
+      {form}
+      {publicationNotice}
+      <div className="forecast-results">
+        {submittedLabel ? (
+          <p className="forecast-selection">
+            <strong>
+              {displayedResult
+                ? isExample
+                  ? 'Showing example forecast for'
+                  : 'Showing forecast for'
+                : 'Forecast requested for'}
+            </strong>{' '}
+            <span data-testid="submitted-filters">{submittedLabel}</span>
+          </p>
+        ) : (
+          isExample &&
+          result && (
+            <p className="forecast-selection">
+              <strong>Example forecast</strong>
+            </p>
+          )
         )}
+        <div className="forecast-overview">
+          <PredictionDisplay
+            estimate={estimate}
+            fallback={
+              displayedResult || showingError
+                ? 'Unavailable'
+                : isFetching || isPaused
+                  ? 'In progress'
+                  : 'Awaiting forecast'
+            }
+            reportingMonth={displayedResult?.reportingMonth}
+          />
+          {displayedResult && (
+            <ForecastComparison
+              current={displayedResult}
+              previous={displayedResult.officeTrends?.previousForecast}
+              reportingDate={displayedResult.reportingDate}
+            />
+          )}
+        </div>
       </div>
       {activity && pace?.countChange && applicationType && (
         <p className="forecast-office-pace">

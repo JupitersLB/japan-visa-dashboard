@@ -19,7 +19,7 @@ const getCustomStyles = <
 >(): StylesConfig<TOption, TIsMulti> => ({
   control: (styles, { isFocused }) => ({
     ...styles,
-    padding: '0 0.875rem',
+    padding: '0 0.625rem',
     width: '100%',
     backgroundColor: 'var(--field-surface)',
     color: 'var(--foreground)',
@@ -29,8 +29,11 @@ const getCustomStyles = <
     borderRadius: '0.625rem',
     outline: 'none',
     boxShadow: isFocused ? '0 0 0 2px var(--focus-ring)' : 'none',
-    minHeight: '2.875rem',
+    minHeight: 'var(--field-height)',
     fontSize: '0.9375rem',
+    '@media (max-width: 490px)': {
+      fontSize: '1rem',
+    },
     cursor: 'pointer',
     transition: 'border-color 160ms, box-shadow 160ms',
     '&:hover': {
@@ -60,17 +63,20 @@ const getCustomStyles = <
         ? 'var(--highlight)'
         : 'var(--background)',
     color: isSelected || isFocused ? 'white' : 'var(--foreground)',
-    padding: '8px 12px',
+    padding: '11px 12px',
+    overflowWrap: 'anywhere',
     cursor: 'pointer',
   }),
   valueContainer: (styles) => ({
     ...styles,
-    padding: 0,
+    padding: '4px 0',
   }),
   singleValue: (styles) => ({
     ...styles,
     color: 'var(--foreground)',
     margin: 0,
+    whiteSpace: 'normal',
+    lineHeight: 1.2,
   }),
   input: (styles) => ({
     ...styles,
@@ -148,6 +154,7 @@ export const JBSelect = <
         styles={getCustomStyles<TOption, TIsMulti>()}
         components={getSelectComponents<TOption, TIsMulti>(name)}
         classNamePrefix="react-select"
+        menuPlacement="auto"
       />
     </div>
   )
