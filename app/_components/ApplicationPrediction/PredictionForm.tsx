@@ -7,33 +7,28 @@ import { applicationTypeOptions, locationOptions } from '@/utils/options'
 import { DatePickerWrapper } from '../form/DatePickerWrapper'
 import { DateTime } from 'luxon'
 
-const initialValues: PredictionFormData = {
-  location: { value: 'tokyo', label: 'Tokyo' },
-  application_type: {
-    value: 'permanent_residence',
-    label: 'Permanent Resident',
-  },
-  date: DateTime.now().startOf('year'),
-}
+const initialValues: Pick<PredictionFormData, 'location' | 'application_type'> =
+  {
+    location: { value: 'tokyo', label: 'Tokyo' },
+    application_type: {
+      value: 'permanent_residence',
+      label: 'Permanent Resident',
+    },
+  }
 
 export const PredictionForm: FC<{
   onFormSubmit: (formData: PredictionFormData) => void
-  initialDateTime: DateTime
-}> = ({ onFormSubmit, initialDateTime }) => {
+  latestMonth: DateTime | null
+}> = ({ onFormSubmit, latestMonth }) => {
   return (
     <FormWrapper<PredictionFormData>
       onSubmit={onFormSubmit}
-      defaultValues={{
-        ...initialValues,
-        date:
-          initialDateTime.toMillis() < initialValues.date.toMillis()
-            ? initialDateTime
-            : initialValues.date,
-      }}
+      defaultValues={initialValues}
       submitButton={
         <button
+          disabled={!latestMonth}
           data-testid="prediction-submit"
-          className="px-4 py-2 bg-primary-dark hover:bg-highlight text-foreground rounded-md"
+          className="disabled:opacity-50 px-4 py-2 bg-primary-dark hover:bg-highlight text-foreground rounded-md"
         >
           Submit
         </button>
@@ -72,16 +67,25 @@ export const PredictionForm: FC<{
           />
         )}
       </FieldWrapper>
-      <FieldWrapper name="date" label="Submission Date">
-        {({ value, onChange }) => (
-          <DatePickerWrapper
-            testId="submission-date-input"
-            onChange={onChange}
-            value={value as DateTime | null}
-            maxDate={initialDateTime}
-          />
-        )}
-      </FieldWrapper>
+      {latestMonth && (
+        <FieldWrapper<DateTime | null>
+          name="date"
+          label="Submission Date"
+          defaultValue={DateTime.min(
+            latestMonth,
+            DateTime.now().startOf('year')
+          )}
+        >
+          {({ value, onChange }) => (
+            <DatePickerWrapper
+              testId="submission-date-input"
+              onChange={onChange}
+              value={value}
+              maxDate={latestMonth}
+            />
+          )}
+        </FieldWrapper>
+      )}
     </FormWrapper>
   )
 }

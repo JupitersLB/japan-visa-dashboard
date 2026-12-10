@@ -224,15 +224,110 @@ test('shows an inline error when the prediction request times out', async ({
   expect(pageErrors).toEqual([])
 })
 
-test('renders one estimation month when average and weighted predictions match', async ({
+test('renders the month when the API reports zero in observed data', async ({
   page,
 }) => {
   const sameMonthPredictionResponse: BackendPredictionResponse = {
     ...predictionResponse,
-    predicted_zero_month_average: '2025-04',
-    predicted_zero_month_weighted: '2025-04',
+    predicted_zero_month_average: 'Apr 2025',
+    predicted_zero_month_weighted: 'Apr 2025',
   }
 
   await openPredictionPage(page, sameMonthPredictionResponse)
   await submitPrediction(page, 'April 2025')
+})
+
+test('keeps filters usable during startup and refreshes the submitted prediction on publication', async ({
+  page,
+}) => {
+  await page.clock.install()
+  let releaseMetadata!: () => void
+  const waitForMetadata = new Promise<void>((resolve) => {
+    releaseMetadata = resolve
+  })
+  let month = '2025-03'
+  let latestEstimate = '2025-06'
+  const predictionRequests: URL[] = []
+  await page.route('**/api/meta/latest', async (route) => {
+    await waitForMetadata
+    await route.fulfill({
+      json: {
+        latest_month: month,
+        latest_date: month + '-01T00:00:00+09:00',
+        row_count: 672,
+      },
+    })
+  })
+  await page.route('**/api/predictions**', async (route) => {
+    const url = new URL(route.request().url())
+    predictionRequests.push(url)
+    const nextRelease =
+      url.searchParams.get('stats_to') === '2025-04-01T00:00:00+09:00'
+    await route.fulfill({
+      json: nextRelease
+        ? {
+            ...predictionResponse,
+            predicted_zero_month_average: latestEstimate,
+            predicted_zero_month_weighted: latestEstimate,
+          }
+        : predictionResponse,
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('prediction-submit')).toBeDisabled()
+  await page.getByTestId('location-select').click()
+  await page.getByTestId('location-option-osaka').click()
+  releaseMetadata()
+  await expect(page.getByRole('status')).toContainText(
+    'Data through March 2025'
+  )
+  expect(predictionRequests).toHaveLength(0)
+  await submitPrediction(page)
+  await page.getByTestId('location-select').click()
+  await page.getByTestId('location-option-tokyo').click()
+
+  month = '2025-04'
+  await page.clock.fastForward(60 * 60 * 1000 + 1)
+  await expect(page.getByRole('status')).toContainText(
+    'Data through April 2025'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'June 2025'
+  )
+  latestEstimate = '2025-07'
+  await page.clock.fastForward(60 * 60 * 1000 + 1)
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'July 2025'
+  )
+  for (const request of predictionRequests) {
+    expect(request.searchParams.get('location')).toBe('osaka')
+    expect(request.searchParams.get('submitted_from')).toBe(
+      '2025-03-01T00:00:00.000+09:00'
+    )
+  }
+  await expect(page.getByTestId('location-select')).toContainText('Tokyo')
+})
+
+test('recovers from unavailable metadata without inventing a cutoff', async ({
+  page,
+}) => {
+  let available = false
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill(
+      available ? { json: latestMetadataResponse } : { status: 504, json: {} }
+    )
+  )
+  await page.goto('/')
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: 'Couldn’t check the latest published month' })
+  ).toBeVisible()
+  await expect(page.getByTestId('prediction-submit')).toBeDisabled()
+  available = true
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('status')).toContainText(
+    'Data through March 2025'
+  )
+  await expect(page.getByTestId('prediction-submit')).toBeEnabled()
 })

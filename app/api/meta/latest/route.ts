@@ -4,9 +4,10 @@ import { LatestMetadataResponse } from '@/utils/backendApi'
 import { rateLimitProxyRequest } from '@/utils/proxyRateLimit'
 
 export const runtime = 'nodejs'
-const oneWeekInSeconds = 7 * 24 * 60 * 60
+const fiveMinutesInSeconds = 5 * 60
 const cacheTtlMs =
-  Number(process.env.META_LATEST_PROXY_CACHE_SECONDS || oneWeekInSeconds) * 1000
+  Number(process.env.META_LATEST_PROXY_CACHE_SECONDS || fiveMinutesInSeconds) *
+  1000
 
 export async function GET(request: NextRequest) {
   const rateLimitResponse = rateLimitProxyRequest(request, 'meta-latest')

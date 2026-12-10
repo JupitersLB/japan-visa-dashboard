@@ -31,8 +31,12 @@ export type BackendPredictionResponse = {
 
 const toDateTime = (month: string | null): DateTime | null => {
   if (!month) return null
-  const date = DateTime.fromFormat(month, 'yyyy-MM')
-  return date.isValid ? date : null
+  const projected = DateTime.fromFormat(month, 'yyyy-MM')
+  if (projected.isValid) return projected
+
+  // The API uses an English chart label when the backlog reached zero in observed data.
+  const observed = DateTime.fromFormat(month, 'MMM yyyy', { locale: 'en' })
+  return observed.isValid ? observed : null
 }
 
 export const mapPredictionResponse = (
@@ -52,7 +56,9 @@ export const mapPredictionResponse = (
     remainingWeightedPredictedBurn: row.remaining_weighted_predicted_burn,
   })),
   predictedZeroMonthAverage: toDateTime(response.predicted_zero_month_average),
-  predictedZeroMonthWeighted: toDateTime(response.predicted_zero_month_weighted),
+  predictedZeroMonthWeighted: toDateTime(
+    response.predicted_zero_month_weighted
+  ),
   monthlyAverage: response.monthly_average,
   monthlyWeighted: response.monthly_weighted,
 })

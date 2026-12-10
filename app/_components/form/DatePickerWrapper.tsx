@@ -28,10 +28,11 @@ export const DatePickerWrapper: FC<DatePickerWrapperProps> = ({
           onChange(null) // Handle clearing the date
         }
       }}
+      required
       showMonthYearPicker
       dateFormat="LLLL yyyy"
       placeholderText={placeholder}
-      minDate={DateTime.fromISO('2020-11-01T00:00:00+09:00').toJSDate()}
+      minDate={DateTime.fromISO('2020-11-01').toJSDate()}
       maxDate={maxDate.toJSDate()}
       className="react-datepicker-input"
       calendarClassName="react-datepicker"

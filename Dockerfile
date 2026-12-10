@@ -22,33 +22,24 @@ WORKDIR /sourcemaps
 
 COPY --from=builder /build/.next/static static
 
-# Stage 2: Production-ready Image
-FROM node:20-alpine AS runner
+# New Relic loads instrumentation dynamically, so it needs complete production
+# packages in addition to the standalone server files.
+FROM builder AS runtime-assets
+RUN CI=true pnpm install --offline --frozen-lockfile --prod \
+    && rm -rf .next/standalone/node_modules \
+    && rm -f .next/standalone/.env* \
+    && find .next/standalone .next/static -type f -name '*.map' -delete \
+    && ! grep -R "sourceMappingURL=.*\\.map" .next/static
 
+FROM node:20-alpine AS runner
 WORKDIR /app
 
-COPY --from=builder /build/package.json /build/pnpm-lock.yaml /build/pnpm-workspace.yaml ./
-
-# Install production dependencies only, and clean npm cache
-RUN corepack enable && pnpm install --frozen-lockfile --prod && pnpm store prune && rm -rf /root/.npm /root/.local/share/pnpm/store
-
-# Copy the built application and necessary files
-COPY --from=builder /build/utils utils
+COPY --from=runtime-assets /build/node_modules node_modules
+COPY --from=runtime-assets /build/.next/standalone ./
+COPY --from=runtime-assets /build/.next/static .next/static
 COPY --from=builder /build/public public
-COPY --from=builder /build/.next .next
-COPY --from=builder /build/next.config.ts next.config.ts
 COPY --from=builder /build/newrelic.js newrelic.js
 
-RUN mkdir -p .next/standalone/.next \
-    && rm -rf .next/standalone/.next/static .next/standalone/public \
-    && cp -R .next/static .next/standalone/.next/static \
-    && cp -R public .next/standalone/public \
-    && find .next -type f -name '*.map' -exec rm -f {} \; \
-    && ! find .next -type f -name '*.map' | grep -q . \
-    && ! grep -R "sourceMappingURL=.*\\.map" .next/static .next/standalone/.next/static
-
-ENV NODE_ENV=production
-
+ENV NODE_ENV=production HOSTNAME=0.0.0.0
 EXPOSE 3000
-
-CMD ["pnpm", "start"]
+CMD ["node", "-r", "newrelic", "server.js"]

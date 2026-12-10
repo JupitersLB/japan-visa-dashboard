@@ -4,9 +4,10 @@ import { BackendPredictionResponse } from '@/utils/backendApi'
 import { rateLimitProxyRequest } from '@/utils/proxyRateLimit'
 
 export const runtime = 'nodejs'
-const oneWeekInSeconds = 7 * 24 * 60 * 60
+const fiveMinutesInSeconds = 5 * 60
 const cacheTtlMs =
-  Number(process.env.PREDICTIONS_PROXY_CACHE_SECONDS || oneWeekInSeconds) * 1000
+  Number(process.env.PREDICTIONS_PROXY_CACHE_SECONDS || fiveMinutesInSeconds) *
+  1000
 
 const allowedQueryParameters = new Set([
   'location',

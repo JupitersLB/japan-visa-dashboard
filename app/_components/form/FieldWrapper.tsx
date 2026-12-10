@@ -8,6 +8,7 @@ import {
 
 interface FieldWrapperProps<TFieldValue> {
   name: string
+  defaultValue?: TFieldValue
   label?: string
   children: (fieldProps: {
     value: TFieldValue
@@ -17,6 +18,7 @@ interface FieldWrapperProps<TFieldValue> {
 
 export const FieldWrapper = <TFieldValue,>({
   name,
+  defaultValue,
   label,
   children,
 }: FieldWrapperProps<TFieldValue>) => {
@@ -31,6 +33,7 @@ export const FieldWrapper = <TFieldValue,>({
       )}
       <Controller
         name={name}
+        defaultValue={defaultValue}
         control={control as unknown as Control<FieldValues>}
         render={({ field }) =>
           children({

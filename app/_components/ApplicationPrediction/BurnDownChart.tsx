@@ -1,10 +1,14 @@
 import React, { FC } from 'react'
-import { JBChart } from '../graphing/JBChart'
+import dynamic from 'next/dynamic'
 import { GraphPlaceholder } from './GraphPlaceholder'
 import { isPresent } from '@/utils/isPresent'
 import type { TooltipComponentFormatterCallbackParams } from 'echarts'
 import { colors } from '@/utils/tailwind'
 import { IBurnDownHash, PredictedData } from '@/utils/types'
+
+const JBChart = dynamic(() =>
+  import('../graphing/JBChart').then((module) => module.JBChart)
+)
 
 type TooltipSeriesParam = Extract<
   TooltipComponentFormatterCallbackParams,

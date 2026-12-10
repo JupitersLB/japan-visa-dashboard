@@ -5,7 +5,8 @@ const metadataIdentityUrl =
   'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity'
 const tokenCacheTtlMs = 45 * 60 * 1000
 const defaultIdentityTokenTimeoutMs = 2000
-const defaultBackendProxyTimeoutMs = 10000
+// Scale-to-zero API startup can take about 40 seconds before it accepts requests.
+const defaultBackendProxyTimeoutMs = 60_000
 
 type JsonBody = Record<string, unknown> | unknown[]
 

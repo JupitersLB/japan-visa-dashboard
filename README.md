@@ -101,10 +101,10 @@ Optional runtime settings:
 - `FRONTEND_PROXY_RATE_LIMIT`: requests per client per route window. Default: `60`.
 - `FRONTEND_PROXY_RATE_LIMIT_WINDOW_SECONDS`: rate limit window. Default: `60`.
 - `FRONTEND_PROXY_RATE_LIMIT_MAX_BUCKETS`: maximum in-memory rate limit buckets per instance before oldest buckets are pruned. Default: `10000`.
-- `META_LATEST_PROXY_CACHE_SECONDS`: cache TTL for `/api/meta/latest`, in seconds. Default: `604800` / one week.
-- `PREDICTIONS_PROXY_CACHE_SECONDS`: cache TTL for `/api/predictions`, in seconds. Default: `604800` / one week.
+- `META_LATEST_PROXY_CACHE_SECONDS`: cache TTL for `/api/meta/latest`, in seconds. Default: `300` / five minutes.
+- `PREDICTIONS_PROXY_CACHE_SECONDS`: cache TTL for `/api/predictions`, in seconds. Default: `300` / five minutes.
 - `BACKEND_PROXY_CACHE_MAX_ENTRIES`: maximum in-memory backend response cache entries per instance. Default: `500`.
 - `BACKEND_IDENTITY_TOKEN_TIMEOUT_MS`: timeout for fetching the Google identity token used to call the private backend. Default: `2000`.
-- `BACKEND_PROXY_TIMEOUT_MS`: timeout for frontend proxy calls to the backend API. Default: `10000`.
+- `BACKEND_PROXY_TIMEOUT_MS`: timeout for frontend proxy calls to the backend API. Default: `60000`, allowing the API to start from zero instances.
 
-The backend data updates monthly, so one-week cache defaults keep repeat queries cheap while still limiting stale responses after a fresh import.
+The dashboard refreshes the latest published month and any submitted prediction hourly while the tab is visible. It also refreshes stale data on focus or reconnect. A newly published month updates the statistics range for the last submitted filters.
