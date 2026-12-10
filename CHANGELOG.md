@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.12.1 - 2026-12-10
+
+- Run Playwright checks on supported Ubuntu 24.04 runners
+
 ## v0.12.0 - 2026-12-10
 
 - Identify applied results when no clearance date is available

@@ -1,6 +1,6 @@
 {
   "name": "japan-visa-dashboard",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "private": true,
   "packageManager": "pnpm@10.19.0",
   "scripts": {
