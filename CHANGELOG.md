@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.12.0 - 2026-12-10
+
+- Identify applied results when no clearance date is available
+- Keep chart disclosures independently sized
+- Pair application charts and clarify the current forecast
+- Put forecast controls in the outlook banner
+- Lead visa forecasts with the applicant outlook
+- Show the month-over-month change in office intake
+- Explain office activity and forecast changes
+- Preserve keyboard focus through forecast retries
+- Redesign the visa forecast workspace
+- Start metadata requests sooner and shrink the dashboard runtime
+- Refresh published visa data and reduce dashboard cold-load delays
+
 ## v0.11.0 - 2026-05-11
 
 - update env path (#33)
