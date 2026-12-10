@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import type { PredictionFormData } from '@/utils/types'
@@ -40,6 +40,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
 export function ApplicationPrediction() {
   const queryClient = useQueryClient()
+  const applicationHeading = useRef<HTMLHeadingElement>(null)
   const [submitted, setSubmitted] = useState<SubmittedFilters | null>(null)
   const [lastForecast, setLastForecast] = useState<{
     filters: SubmittedFilters
@@ -135,7 +136,9 @@ export function ApplicationPrediction() {
         aria-labelledby="application-title"
       >
         <div className="panel-heading">
-          <h2 id="application-title">Application details</h2>
+          <h2 id="application-title" ref={applicationHeading} tabIndex={-1}>
+            Application details
+          </h2>
         </div>
         <PredictionForm
           onFormSubmit={handleFormSubmit}
@@ -169,8 +172,12 @@ export function ApplicationPrediction() {
                 <div className="source-warning">
                   <p role="alert">Couldn’t check the latest published month.</p>
                   <button
+                    type="button"
                     className="text-action"
-                    onClick={() => void metadata.refetch()}
+                    onClick={() => {
+                      applicationHeading.current?.focus()
+                      void metadata.refetch()
+                    }}
                   >
                     Retry
                   </button>

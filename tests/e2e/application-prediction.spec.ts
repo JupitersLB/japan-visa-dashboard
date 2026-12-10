@@ -42,6 +42,13 @@ const predictionResponse: BackendPredictionResponse = {
   monthly_weighted: 45,
 }
 
+const emptyPredictionResponse: BackendPredictionResponse = {
+  ...predictionResponse,
+  burn_down_data: [],
+  predicted_zero_month_average: null,
+  predicted_zero_month_weighted: null,
+}
+
 const mockApiResponses = async (
   page: Page,
   prediction: BackendPredictionResponse = predictionResponse
@@ -170,12 +177,6 @@ test('uses changed select values in the prediction request @har:prediction-osaka
 })
 
 test('explains a successful forecast with no chart data', async ({ page }) => {
-  const emptyPredictionResponse: BackendPredictionResponse = {
-    ...predictionResponse,
-    burn_down_data: [],
-    predicted_zero_month_average: null,
-    predicted_zero_month_weighted: null,
-  }
   const { predictionRequests } = await openPredictionPage(
     page,
     emptyPredictionResponse
@@ -191,10 +192,11 @@ test('explains a successful forecast with no chart data', async ({ page }) => {
   expect(predictionRequests).toHaveLength(1)
 })
 
-test('shows an inline error when the prediction request times out', async ({
+test('keeps keyboard focus through repeated forecast timeout and recovery', async ({
   page,
 }) => {
   let returnForecast = false
+  let waitForRetry: Promise<void> | undefined
   const pageErrors: Error[] = []
   page.on('pageerror', (error) => pageErrors.push(error))
 
@@ -207,6 +209,7 @@ test('shows an inline error when the prediction request times out', async ({
   })
 
   await page.route('**/api/predictions**', async (route) => {
+    await waitForRetry
     if (returnForecast) {
       await route.fulfill({ json: predictionResponse })
       return
@@ -231,12 +234,34 @@ test('shows an inline error when the prediction request times out', async ({
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'Unavailable'
   )
+  const retry = page.getByRole('button', { name: 'Retry forecast' })
+  const heading = page.getByRole('heading', { name: 'Processing outlook' })
+  let finishRetry!: () => void
+  waitForRetry = new Promise<void>((resolve) => {
+    finishRetry = resolve
+  })
+  await retry.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('forecast-status')).toContainText(
+    'Requesting forecast'
+  )
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveCSS('outline-style', 'solid')
+  finishRetry()
+  await expect(page.getByTestId('prediction-error')).toBeVisible()
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+
   returnForecast = true
-  await page.getByRole('button', { name: 'Retry forecast' }).click()
+  await page.keyboard.press('Enter')
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'April 2025 - May 2025'
   )
   await expect(page.getByTestId('prediction-error')).toBeHidden()
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByText('View chart data')).toBeFocused()
   expect(pageErrors).toEqual([])
 })
 
@@ -328,15 +353,17 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await expect(page.getByTestId('location-select')).toContainText('Tokyo')
 })
 
-test('recovers from unavailable metadata without inventing a cutoff', async ({
+test('keeps keyboard focus through repeated metadata failure and recovery', async ({
   page,
 }) => {
   let available = false
-  await page.route('**/api/meta/latest', (route) =>
-    route.fulfill(
+  let waitForRetry: Promise<void> | undefined
+  await page.route('**/api/meta/latest', async (route) => {
+    await waitForRetry
+    await route.fulfill(
       available ? { json: latestMetadataResponse } : { status: 504, json: {} }
     )
-  )
+  })
   await page.goto('/')
   await expect(
     page
@@ -344,12 +371,41 @@ test('recovers from unavailable metadata without inventing a cutoff', async ({
       .filter({ hasText: 'Couldn’t check the latest published month' })
   ).toBeVisible()
   await expect(page.getByTestId('prediction-submit')).toBeDisabled()
+  const heading = page.getByRole('heading', { name: 'Application details' })
+  const location = page.getByRole('combobox', { name: 'Location' })
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  let finishRetry!: () => void
+  waitForRetry = new Promise<void>((resolve) => {
+    finishRetry = resolve
+  })
+  await retry.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('publication-status')).toContainText(
+    'Checking the latest published month'
+  )
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveCSS('outline-style', 'solid')
+  finishRetry()
+  await expect(retry).toBeVisible()
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(location).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('combobox', { name: 'Application type' })
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+
   available = true
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.keyboard.press('Enter')
   await expect(page.getByTestId('publication-status')).toContainText(
     'Data through March 2025'
   )
   await expect(page.getByTestId('prediction-submit')).toBeEnabled()
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(location).toBeFocused()
 })
 
 test('shows the real request and submitted filters on a reduced-motion phone layout', async ({
@@ -527,4 +583,75 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
     'Processing rates through April 2025'
   )
   await expect(page.getByTestId('prediction-error')).toBeHidden()
+})
+
+test('explains a refresh when the previous response had no usable forecast', async ({
+  page,
+  context,
+}) => {
+  await page.clock.install()
+  let updated = false
+  let releaseRefresh!: () => void
+  const waitForRefresh = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  await page.route('**/api/meta/latest', (route) =>
+    route.fulfill({
+      json: updated
+        ? {
+            ...latestMetadataResponse,
+            latest_month: '2025-04',
+            latest_date: '2025-04-01T00:00:00+09:00',
+          }
+        : latestMetadataResponse,
+    })
+  )
+  await page.route('**/api/predictions**', async (route) => {
+    const cutoff = new URL(route.request().url()).searchParams.get('stats_to')
+    if (cutoff === latestMetadataResponse.latest_date) {
+      await route.fulfill({ json: emptyPredictionResponse })
+      return
+    }
+    await waitForRefresh
+    await route.fulfill({ status: 504, json: {} })
+  })
+
+  await page.goto('/')
+  await submitPrediction(page, 'Unavailable')
+  const status = page.getByTestId('forecast-status')
+  await expect(status).toContainText('No backlog data for this selection')
+  const location = page.getByRole('combobox', { name: 'Location' })
+  await location.focus()
+  await context.setOffline(true)
+  await page.clock.fastForward(60 * 60 * 1000 + 1)
+  await expect(status).toContainText('Waiting for a connection')
+  await expect(status).toContainText(
+    'The previous request returned no estimate or backlog data.'
+  )
+
+  updated = true
+  await context.setOffline(false)
+  await expect(status).toContainText('Refreshing forecast')
+  await expect(status).toContainText(
+    'The previous request returned no estimate or backlog data.'
+  )
+  await expect(status).toContainText(
+    'using processing rates through April 2025'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'In progress'
+  )
+  await expect(page.getByTestId('prediction-chart')).toBeHidden()
+  releaseRefresh()
+  await expect(status).toContainText('Forecast refresh failed')
+  await expect(location).toBeFocused()
+  await expect(status).toContainText(
+    'The previous request returned no estimate or backlog data.'
+  )
+  await expect(page.getByTestId('prediction-estimation')).not.toContainText(
+    'March 2025'
+  )
+  await expect(
+    page.getByRole('button', { name: 'Retry forecast' })
+  ).toBeVisible()
 })

@@ -217,7 +217,7 @@ body {
   color: #d7c6e2;
 }
 
-.forecast-shell :is(a, button, summary):focus-visible {
+.forecast-shell :is(a, button, summary, .panel-heading h2):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }

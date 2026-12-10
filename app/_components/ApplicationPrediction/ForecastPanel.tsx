@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { BurnDownChart } from './BurnDownChart'
 import type { PredictedData } from '@/utils/types'
 import { formatEstimate, PredictionDisplay } from './PredictionDate'
@@ -38,6 +39,7 @@ export function ForecastPanel({
   error,
   onRetry,
 }: ForecastPanelProps) {
+  const forecastHeading = useRef<HTMLHeadingElement>(null)
   const estimate = formatEstimate(
     result?.predictedZeroMonthAverage,
     result?.predictedZeroMonthWeighted
@@ -54,6 +56,9 @@ export function ForecastPanel({
         remainingWeightedPredictedBurn,
       ].some(Number.isFinite)
   )
+  const hasUsableForecast = Boolean(estimate || hasChart)
+  const previousEmptyMessage =
+    'The previous request returned no estimate or backlog data.'
   const errorMessage =
     error?.cause === 504
       ? 'The prediction request timed out. Please try again.'
@@ -70,28 +75,41 @@ export function ForecastPanel({
       'The reporting month sets which published statistics the forecast can use.'
   } else if (publicationStatus === 'paused' || isPaused) {
     status = 'Waiting for a connection…'
-    description = result
-      ? `Showing the last forecast using processing rates through ${result.reportingMonth}.`
-      : 'The request will resume when your connection returns.'
+    description = 'The request will resume when your connection returns.'
+    if (result) {
+      description = hasUsableForecast
+        ? `Showing the last forecast using processing rates through ${result.reportingMonth}. ${description}`
+        : `${previousEmptyMessage} ${description}`
+    }
   } else if (publicationStatus === 'unavailable') {
     status = 'Waiting for publication data'
     description = 'Retry the publication check before running a forecast.'
   } else if (isFetching) {
     status = result ? 'Refreshing forecast…' : 'Requesting forecast…'
     description = `Waiting for the average and weighted backlog projections using processing rates through ${reportingMonth}.`
-    if (result)
-      description = `Showing the forecast based on rates through ${result.reportingMonth} while we request an update using rates through ${reportingMonth}.`
+    if (result) {
+      description = hasUsableForecast
+        ? `Showing the forecast based on rates through ${result.reportingMonth} while we request an update using rates through ${reportingMonth}.`
+        : `${previousEmptyMessage} ${description}`
+    }
   } else if (showingError) {
     status = result ? 'Forecast refresh failed' : 'Forecast unavailable'
-    description = result
-      ? `Showing the last forecast using processing rates through ${result.reportingMonth}.`
-      : ''
+    if (result) {
+      description = hasUsableForecast
+        ? `Showing the last forecast using processing rates through ${result.reportingMonth}.`
+        : previousEmptyMessage
+    } else {
+      description = ''
+    }
   } else if (result) {
     status = hasChart ? 'Forecast loaded' : 'No backlog data for this selection'
     description = hasChart
       ? ''
       : 'Try a different submission month or application type.'
   }
+
+  const displayedResult =
+    !showChartNotice || hasUsableForecast ? result : undefined
 
   return (
     <section
@@ -100,7 +118,7 @@ export function ForecastPanel({
     >
       <div className="forecast-panel-top">
         <div className="panel-heading">
-          <h2 id="forecast-title" tabIndex={-1}>
+          <h2 id="forecast-title" ref={forecastHeading} tabIndex={-1}>
             Processing outlook
           </h2>
           {submittedLabel && (
@@ -112,13 +130,13 @@ export function ForecastPanel({
         <PredictionDisplay
           estimate={estimate}
           fallback={
-            result || showingError
+            displayedResult || showingError
               ? 'Unavailable'
-              : isFetching
+              : isFetching || isPaused
                 ? 'In progress'
                 : 'Awaiting forecast'
           }
-          reportingMonth={result?.reportingMonth}
+          reportingMonth={displayedResult?.reportingMonth}
         />
       </div>
       <div className="backlog-panel">
@@ -164,7 +182,14 @@ export function ForecastPanel({
               <p role="alert" data-testid="prediction-error">
                 {errorMessage}
               </p>
-              <button type="button" className="text-action" onClick={onRetry}>
+              <button
+                type="button"
+                className="text-action"
+                onClick={() => {
+                  forecastHeading.current?.focus()
+                  onRetry()
+                }}
+              >
                 Retry forecast
               </button>
             </div>
