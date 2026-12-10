@@ -1,6 +1,3 @@
-import resolveConfig from 'tailwindcss/resolveConfig'
-import tailwindConfig from '../tailwind.config.ts'
+import tailwindConfig from '../tailwind.config'
 
-const { theme } = resolveConfig(tailwindConfig)
-
-export const colors = theme.colors
+export const colors = tailwindConfig.theme.extend.colors

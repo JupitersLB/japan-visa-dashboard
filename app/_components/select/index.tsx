@@ -1,28 +1,17 @@
 'use client'
 
 import React from 'react'
-import dynamic from 'next/dynamic'
-import type ReactSelect from 'react-select'
 import type {
   GroupBase,
   OnChangeValue,
   OptionProps,
-  Props as SelectProps,
   SelectComponentsConfig,
   StylesConfig,
 } from 'react-select'
-import { components as ReactSelectComponents } from 'react-select'
+import Select, { components as ReactSelectComponents } from 'react-select'
 import type { SelectOption } from '@/utils/types'
 
 type JBSelectOption = SelectOption<string>
-
-const Select = dynamic(() => import('react-select'), { ssr: false }) as <
-  Option,
-  IsMulti extends boolean = false,
-  Group extends GroupBase<Option> = GroupBase<Option>,
->(
-  props: SelectProps<Option, IsMulti, Group>
-) => ReturnType<typeof ReactSelect<Option, IsMulti, Group>>
 
 const getCustomStyles = <
   TOption extends JBSelectOption,
@@ -142,9 +131,11 @@ export const JBSelect = <
   onChange,
   testId,
 }: JBSelectProps<TOption, TIsMulti>) => {
+  const id = React.useId()
   return (
     <div data-testid={testId}>
       <Select<TOption, TIsMulti>
+        instanceId={name ?? id}
         inputId={name}
         name={name}
         options={options}

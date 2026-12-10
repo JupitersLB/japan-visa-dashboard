@@ -3,7 +3,6 @@
 import React, { FC, useState } from 'react'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import axios from 'axios'
 import { PredictedData, PredictionFormData } from '@/utils/types'
 import { useJBQuery } from '../queryWrappers'
 import { BurnDownChart } from './BurnDownChart'
@@ -31,15 +30,23 @@ type SubmittedFilters = {
   submitted_from: string
 }
 
+async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal })
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`, {
+      cause: response.status,
+    })
+  }
+  return response.json()
+}
+
 export const ApplicationPrediction: FC = () => {
   const queryClient = useQueryClient()
   const [submitted, setSubmitted] = useState<SubmittedFilters | null>(null)
   const metadata = useJBQuery<LatestMetadataResponse>({
     queryKey: ['immigration stats', 'latest'],
     queryFn: ({ signal }) =>
-      axios
-        .get<LatestMetadataResponse>('/api/meta/latest', { signal })
-        .then(({ data }) => data),
+      fetchJson<LatestMetadataResponse>('/api/meta/latest', signal),
     ...refreshOptions,
   })
   const latest = metadata.data
@@ -53,13 +60,17 @@ export const ApplicationPrediction: FC = () => {
     queryKey: ['prediction', submitted, latest?.latest_date],
     queryFn:
       submitted && latest
-        ? ({ signal }) =>
-            axios
-              .get<BackendPredictionResponse>('/api/predictions', {
-                params: { ...submitted, stats_to: latest.latest_date },
-                signal,
-              })
-              .then(({ data }) => mapPredictionResponse(data))
+        ? async ({ signal }) => {
+            const params = new URLSearchParams({
+              ...submitted,
+              stats_to: latest.latest_date,
+            })
+            const data = await fetchJson<BackendPredictionResponse>(
+              `/api/predictions?${params}`,
+              signal
+            )
+            return mapPredictionResponse(data)
+          }
         : skipToken,
     ...refreshOptions,
     retry: false,
@@ -83,8 +94,7 @@ export const ApplicationPrediction: FC = () => {
   }
 
   const predictionErrorMessage =
-    axios.isAxiosError(predictionError) &&
-    predictionError.response?.status === 504
+    predictionError?.cause === 504
       ? 'The prediction request timed out. Please try again.'
       : 'The prediction request failed. Please try again.'
 

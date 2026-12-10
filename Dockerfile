@@ -25,8 +25,7 @@ COPY --from=builder /build/.next/static static
 # New Relic loads instrumentation dynamically, so it needs complete production
 # packages in addition to the standalone server files.
 FROM builder AS runtime-assets
-RUN CI=true pnpm install --offline --frozen-lockfile --prod \
-    && rm -rf .next/standalone/node_modules \
+RUN node scripts/standalone-agent.mjs \
     && rm -f .next/standalone/.env* \
     && find .next/standalone .next/static -type f -name '*.map' -delete \
     && ! grep -R "sourceMappingURL=.*\\.map" .next/static
@@ -34,7 +33,6 @@ RUN CI=true pnpm install --offline --frozen-lockfile --prod \
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-COPY --from=runtime-assets /build/node_modules node_modules
 COPY --from=runtime-assets /build/.next/standalone ./
 COPY --from=runtime-assets /build/.next/static .next/static
 COPY --from=builder /build/public public
