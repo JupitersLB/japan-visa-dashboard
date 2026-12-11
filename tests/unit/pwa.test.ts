@@ -410,17 +410,23 @@ describe('public/sw.js caching and lifecycle contract', () => {
     )
   })
 
-  it('strips external script and stylesheet tags when precaching /offline so it stays self-contained', async () => {
+  it('strips external script and stylesheet tags when precaching /offline while preserving data-offline-keep inline retry script and precaching /', async () => {
     const fetchMock = vi.fn(async (input: Request | string) => {
       const target = typeof input === 'string' ? input : input.url
       if (target === '/offline') {
         return new Response(
-          '<!doctype html><html><head><link rel="stylesheet" href="/_next/static/css/app.css"/><script src="/_next/static/chunks/main-app.js"></script></head><body><style>body{background:#100f1c}</style><main><form method="get"><button type="submit">Try again</button></form></main><script>self.__next_f.push([1,"x"])</script></body></html>',
+          '<!doctype html><html><head><link rel="stylesheet" href="/_next/static/css/app.css"/><script src="/_next/static/chunks/main-app.js"></script></head><body><style>body{background:#100f1c}</style><main><form id="offline-retry-form" method="get"><button type="submit">Try again</button></form><script data-offline-keep="true">window.location.reload()</script></main><script>self.__next_f.push([1,"x"])</script></body></html>',
           {
             status: 200,
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
           }
         )
+      }
+      if (target === '/') {
+        return new Response('<html><body>Cached Home Shell</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        })
       }
       return new Response('{}', { status: 200 })
     })
@@ -429,11 +435,16 @@ describe('public/sw.js caching and lifecycle contract', () => {
     await sw.dispatchLifecycle('install')
 
     const shell = await sw.caches.open('jvp-shell-v1')
+    const cachedHome = await shell.match('/')
+    expect(await cachedHome?.text()).toContain('Cached Home Shell')
+
     const cachedOffline = await shell.match('/offline')
     const html = await cachedOffline?.text()
     expect(html).toContain('<style>body{background:#100f1c}</style>')
     expect(html).toContain('Try again')
-    expect(html).not.toContain('<script')
+    expect(html).toContain('data-offline-keep="true"')
+    expect(html).not.toContain('/_next/static/chunks/main-app.js')
+    expect(html).not.toContain('self.__next_f')
     expect(html).not.toContain('rel="stylesheet"')
   })
 })

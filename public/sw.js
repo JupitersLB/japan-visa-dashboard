@@ -3,7 +3,7 @@ const DATA_CACHE = 'jvp-data-v1'
 const STATIC_CACHE = 'jvp-static-v1'
 const CACHE_ALLOWLIST = [SHELL_CACHE, DATA_CACHE, STATIC_CACHE]
 
-const PRECACHE_URLS = ['/offline', '/manifest.webmanifest']
+const PRECACHE_URLS = ['/', '/offline', '/manifest.webmanifest']
 const API_PATHS = ['/api/predictions', '/api/meta/latest']
 const STATIC_PREFIXES = ['/_next/static/', '/assets/', '/icons/']
 
@@ -58,7 +58,10 @@ function createOfflineFallbackHtml() {
 async function buildStandaloneOfflineResponse(response) {
   const html = await response.text()
   const standaloneHtml = html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(
+      /<script\b(?![^>]*\bdata-offline-keep=["']true["'])[^>]*>[\s\S]*?<\/script>/gi,
+      ''
+    )
     .replace(/<link\b[^>]*rel=["'](?:stylesheet|preload)["'][^>]*>/gi, '')
   const headers = new Headers(response.headers)
   headers.set('Content-Type', 'text/html; charset=utf-8')

@@ -6,6 +6,7 @@ import robots from '@/app/robots'
 import sitemap from '@/app/sitemap'
 import {
   buildForecastShareQuery,
+  buildInitialPredictionPreloadHref,
   buildStructuredDataGraph,
   DEFAULT_SITE_URL,
   ESTAT_DATASET_ID,
@@ -163,6 +164,21 @@ describe('SEO configuration, robots, sitemap, and structured data', () => {
       })
     ).toBe(
       'location=osaka&application_type=permanent_residence&submitted_from=2025-02'
+    )
+
+    expect(getSiteUrl('ftp://example.com')).toBe(DEFAULT_SITE_URL)
+    expect(getSiteUrl('javascript:alert(1)')).toBe(DEFAULT_SITE_URL)
+    expect(buildInitialPredictionPreloadHref({})).toBe(
+      '/api/predictions?location=tokyo&application_type=permanent_residence'
+    )
+    expect(
+      buildInitialPredictionPreloadHref({
+        location: 'fukuoka',
+        application_type: 'status_change',
+        submitted_from: '2025-01',
+      })
+    ).toBe(
+      '/api/predictions?location=fukuoka&application_type=status_change&submitted_from=2025-01-01T00%3A00%3A00.000%2B09%3A00'
     )
   })
 })

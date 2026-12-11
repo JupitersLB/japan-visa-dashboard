@@ -87,6 +87,14 @@ export function getSiteUrl(rawUrl?: string): string {
     return DEFAULT_SITE_URL
   }
 
+  if (
+    (/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate) &&
+      !/^https?:\/\//i.test(candidate)) ||
+    /^(javascript|data|mailto|vbscript|file):/i.test(candidate)
+  ) {
+    return DEFAULT_SITE_URL
+  }
+
   const withProtocol = /^https?:\/\//i.test(candidate)
     ? candidate
     : /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(candidate)
@@ -94,10 +102,54 @@ export function getSiteUrl(rawUrl?: string): string {
       : `https://${candidate}`
 
   try {
-    return new URL(withProtocol).origin
+    const parsed = new URL(withProtocol)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return DEFAULT_SITE_URL
+    }
+    return parsed.origin
   } catch {
     return DEFAULT_SITE_URL
   }
+}
+
+export function buildInitialPredictionPreloadHref(
+  search:
+    | string
+    | URLSearchParams
+    | Record<string, string | string[] | undefined>
+): string {
+  let params: URLSearchParams
+  if (typeof search === 'string') {
+    params = new URLSearchParams(search)
+  } else if (search instanceof URLSearchParams) {
+    params = search
+  } else {
+    params = new URLSearchParams()
+    for (const [key, value] of Object.entries(search)) {
+      const first = Array.isArray(value) ? value[0] : value
+      if (typeof first === 'string') {
+        params.set(key, first)
+      }
+    }
+  }
+
+  const parsed = parseForecastSearchParams(params)
+  const location = parsed.location?.value ?? 'tokyo'
+  const applicationType = parsed.applicationType?.value ?? 'permanent_residence'
+  const preloadParams = new URLSearchParams({
+    location,
+    application_type: applicationType,
+  })
+  if (parsed.submittedMonth) {
+    const submittedIso = parsed.submittedMonth
+      .setZone('Asia/Tokyo', { keepLocalTime: true })
+      .startOf('month')
+      .toISO()
+    if (submittedIso) {
+      preloadParams.set('submitted_from', submittedIso)
+    }
+  }
+  return `/api/predictions?${preloadParams.toString()}`
 }
 
 export type ParsedForecastParams = {

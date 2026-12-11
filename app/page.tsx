@@ -1,16 +1,24 @@
 import { ApplicationPrediction } from './_components/ApplicationPrediction'
 import { PwaInstallButton } from './_components/pwa'
 import { EditorialGuide } from './_components/seo/EditorialGuide'
+import { buildInitialPredictionPreloadHref } from './_components/seo/seoConfig'
 import { StructuredData } from './_components/seo/StructuredData'
 
-export default function Home() {
+type HomeProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}
+
+export default async function Home({ searchParams }: HomeProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : {}
+  const preloadHref = buildInitialPredictionPreloadHref(resolvedSearchParams)
+
   return (
     <main className="forecast-shell">
       <StructuredData />
       <link
         rel="preload"
         as="fetch"
-        href="/api/predictions?location=tokyo&application_type=permanent_residence"
+        href={preloadHref}
         crossOrigin="anonymous"
       />
       <div className="forecast-container">

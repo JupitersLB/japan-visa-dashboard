@@ -191,7 +191,11 @@ export default function OfflinePage() {
             dashboard when cached on this device.
           </p>
           <div className="pwa-offline-actions">
-            <form method="get" className="pwa-offline-retry-form">
+            <form
+              id="offline-retry-form"
+              method="get"
+              className="pwa-offline-retry-form"
+            >
               <button
                 type="submit"
                 className="forecast-submit pwa-offline-retry"
@@ -199,6 +203,13 @@ export default function OfflinePage() {
                 Try again
               </button>
             </form>
+            <script
+              data-offline-keep="true"
+              dangerouslySetInnerHTML={{
+                __html:
+                  "document.getElementById('offline-retry-form')?.addEventListener('submit',function(e){e.preventDefault();window.location.reload();});",
+              }}
+            />
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- /offline must recover natively without client hydration */}
             <a href="/" className="pwa-offline-home-link">
               Return to dashboard
