@@ -2,9 +2,9 @@
 
 PROJECT_ID ?= japan-visa-predictions
 SERVICE_NAME ?= jp-visa-front
-REGION ?= us-central1
+REGION ?= asia-northeast1
 IMAGE_TAG ?= latest
-IMAGE_REPOSITORY ?= gcr.io/$(PROJECT_ID)/$(SERVICE_NAME)
+IMAGE_REPOSITORY ?= asia-northeast1-docker.pkg.dev/$(PROJECT_ID)/jp-visa/$(SERVICE_NAME)
 IMAGE ?= $(IMAGE_REPOSITORY):$(IMAGE_TAG)
 SOURCEMAP_IMAGE ?= $(IMAGE_REPOSITORY):$(IMAGE_TAG)-sourcemaps
 ROLLBAR_CODE_VERSION ?= $(shell git rev-parse HEAD)

@@ -64,8 +64,8 @@ jobs:
         with:
           project_id: japan-visa-predictions
 
-      - name: Configure Docker for Google Container Registry
-        run: gcloud auth configure-docker gcr.io --quiet
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker asia-northeast1-docker.pkg.dev --quiet
 
       - name: Set up SOPS Age key
         uses: ./.github/actions/setup-sops-age

@@ -31,7 +31,7 @@ const run = (command, args, options = {}) =>
 const imageRepository =
   getArg('image-repository') ||
   process.env.IMAGE_REPOSITORY ||
-  `gcr.io/${process.env.PROJECT_ID || 'japan-visa-predictions'}/${
+  `asia-northeast1-docker.pkg.dev/${process.env.PROJECT_ID || 'japan-visa-predictions'}/jp-visa/${
     process.env.SERVICE_NAME || 'jp-visa-front'
   }`
 const dryRun = process.env.DRY_RUN !== 'false'
