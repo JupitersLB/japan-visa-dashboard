@@ -8,6 +8,9 @@ const fiveMinutesInSeconds = 5 * 60
 const cacheTtlMs =
   Number(process.env.PREDICTIONS_PROXY_CACHE_SECONDS || fiveMinutesInSeconds) *
   1000
+const successCacheControl =
+  'public, max-age=60, s-maxage=300, stale-while-revalidate=300'
+const errorCacheControl = 'no-store'
 
 const allowedQueryParameters = new Set([
   'location',
@@ -19,7 +22,10 @@ const allowedQueryParameters = new Set([
 
 export async function GET(request: NextRequest) {
   const rateLimitResponse = rateLimitProxyRequest(request, 'predictions')
-  if (rateLimitResponse) return rateLimitResponse
+  if (rateLimitResponse) {
+    rateLimitResponse.headers.set('Cache-Control', errorCacheControl)
+    return rateLimitResponse
+  }
 
   const unknownParameters = Array.from(
     request.nextUrl.searchParams.keys()
@@ -33,7 +39,7 @@ export async function GET(request: NextRequest) {
           parameters: unknownParameters,
         },
       },
-      { status: 400 }
+      { status: 400, headers: { 'Cache-Control': errorCacheControl } }
     )
   }
 
@@ -50,10 +56,15 @@ export async function GET(request: NextRequest) {
         cacheTtlMs,
       }
     )
-    return NextResponse.json(data)
+    return NextResponse.json(data, {
+      headers: { 'Cache-Control': successCacheControl },
+    })
   } catch (error) {
     if (error instanceof BackendProxyError) {
-      return NextResponse.json(error.body, { status: error.status })
+      return NextResponse.json(error.body, {
+        status: error.status,
+        headers: { 'Cache-Control': errorCacheControl },
+      })
     }
 
     return NextResponse.json(
@@ -62,7 +73,7 @@ export async function GET(request: NextRequest) {
           code: 'backend_proxy_error',
         },
       },
-      { status: 502 }
+      { status: 502, headers: { 'Cache-Control': errorCacheControl } }
     )
   }
 }

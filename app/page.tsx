@@ -6,7 +6,7 @@ export default function Home() {
       <link
         rel="preload"
         as="fetch"
-        href="/api/meta/latest"
+        href="/api/predictions?location=tokyo&application_type=permanent_residence"
         crossOrigin="anonymous"
       />
       <div className="forecast-container">

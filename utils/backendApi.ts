@@ -27,6 +27,7 @@ export type BackendPredictionResponse = {
   predicted_zero_month_weighted: string | null
   monthly_average: number
   monthly_weighted: number
+  latest?: LatestMetadataResponse | null
   office_trends?: {
     reporting_month: string
     months: OfficeActivityMonth[]

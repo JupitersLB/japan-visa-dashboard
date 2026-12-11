@@ -28,6 +28,11 @@ const initialDetails = {
   },
 } satisfies Omit<PredictionFormData, 'date'>
 
+const defaultInitialPredictionUrl = `/api/predictions?${new URLSearchParams({
+  location: initialDetails.location.value,
+  application_type: initialDetails.application_type.value,
+})}`
+
 const refreshIntervalMs = 60 * 60 * 1000
 const refreshOptions = {
   staleTime: refreshIntervalMs,
@@ -40,6 +45,49 @@ type SubmittedFilters = {
   location: PredictionFormData['location']['value']
   application_type: PredictionFormData['application_type']['value']
   submitted_from: string
+}
+
+type InitialSelection = {
+  date: DateTime
+  filters: SubmittedFilters
+}
+
+type InitialPredictionBootstrap =
+  | {
+      kind: 'seeded'
+      initialSelection: InitialSelection
+    }
+  | {
+      kind: 'fallback'
+    }
+
+function isValidLatestMetadata(
+  value: LatestMetadataResponse | null | undefined
+): value is LatestMetadataResponse {
+  return Boolean(
+    value &&
+      typeof value.latest_month === 'string' &&
+      typeof value.latest_date === 'string' &&
+      typeof value.row_count === 'number' &&
+      DateTime.fromISO(value.latest_month).isValid
+  )
+}
+
+function parseSubmittedMonth(
+  submittedFrom: string | undefined,
+  latestMonth: DateTime
+): DateTime {
+  if (submittedFrom) {
+    const parsed = DateTime.fromISO(submittedFrom, { zone: 'Asia/Tokyo' })
+    if (parsed.isValid) {
+      return DateTime.fromObject({
+        year: parsed.year,
+        month: parsed.month,
+        day: 1,
+      })
+    }
+  }
+  return DateTime.min(latestMonth, DateTime.now().startOf('year'))
 }
 
 function toFilters({ location, application_type, date }: PredictionFormData) {
@@ -69,10 +117,8 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 export function ApplicationPrediction() {
   const queryClient = useQueryClient()
   const forecastHeading = useRef<HTMLHeadingElement>(null)
-  const [initialSelection, setInitialSelection] = useState<{
-    date: DateTime
-    filters: SubmittedFilters
-  } | null>(null)
+  const [initialSelection, setInitialSelection] =
+    useState<InitialSelection | null>(null)
   const [selection, setSelection] = useState<SubmittedFilters | null>(null)
   const [lastForecast, setLastForecast] = useState<{
     filters: SubmittedFilters
@@ -83,10 +129,62 @@ export function ApplicationPrediction() {
     control: form.control,
     name: ['location', 'application_type', 'date'],
   })
+  const initialPrediction = useJBQuery<InitialPredictionBootstrap>({
+    queryKey: ['prediction', 'initial-bootstrap'],
+    queryFn: async ({ signal }) => {
+      try {
+        const data = await fetchJson<BackendPredictionResponse>(
+          defaultInitialPredictionUrl,
+          signal
+        )
+        if (!isValidLatestMetadata(data.latest)) {
+          return { kind: 'fallback' }
+        }
+        const seededLatestMonth = DateTime.fromISO(data.latest.latest_month)
+        const seededReportingMonth = seededLatestMonth.toFormat('MMMM yyyy')
+        const date = parseSubmittedMonth(
+          data.filters?.submitted_from,
+          seededLatestMonth
+        )
+        const filters = toFilters({ ...initialDetails, date })
+        if (!filters) {
+          return { kind: 'fallback' }
+        }
+        const forecastResult: ForecastResult = {
+          ...mapPredictionResponse(data),
+          reportingMonth: seededReportingMonth,
+          reportingDate: seededLatestMonth,
+        }
+        queryClient.setQueryData(
+          ['prediction', filters, data.latest.latest_date],
+          forecastResult
+        )
+        queryClient.setQueryData(['immigration stats', 'latest'], data.latest)
+        return {
+          kind: 'seeded',
+          initialSelection: { date, filters },
+        }
+      } catch (error) {
+        if (signal.aborted) throw error
+        return { kind: 'fallback' }
+      }
+    },
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const bootstrapFallback =
+    initialPrediction.data?.kind === 'fallback' || initialPrediction.isError
+  const bootstrapSettled =
+    initialPrediction.data?.kind === 'seeded' || bootstrapFallback
+  const bootstrapPending = !bootstrapSettled && !initialPrediction.isPaused
+
   const metadata = useJBQuery<LatestMetadataResponse>({
     queryKey: ['immigration stats', 'latest'],
     queryFn: ({ signal }) =>
       fetchJson<LatestMetadataResponse>('/api/meta/latest', signal),
+    enabled: bootstrapSettled,
     ...refreshOptions,
   })
   const latest = metadata.data
@@ -96,10 +194,14 @@ export function ApplicationPrediction() {
 
   // Keep the initial selection tied to the first published cutoff. The form can already hold
   // draft edits and refreshes should advance only the forecast's reporting cutoff.
-  if (!initialSelection && latestMonth) {
-    const date = DateTime.min(latestMonth, DateTime.now().startOf('year'))
-    const filters = toFilters({ ...initialDetails, date })
-    if (filters) setInitialSelection({ date, filters })
+  if (!initialSelection) {
+    if (initialPrediction.data?.kind === 'seeded') {
+      setInitialSelection(initialPrediction.data.initialSelection)
+    } else if (bootstrapFallback && latestMonth) {
+      const date = DateTime.min(latestMonth, DateTime.now().startOf('year'))
+      const filters = toFilters({ ...initialDetails, date })
+      if (filters) setInitialSelection({ date, filters })
+    }
   }
   const submitted = selection ?? initialSelection?.filters
   const draft = toFilters({
@@ -216,13 +318,15 @@ export function ApplicationPrediction() {
             ? 'ready'
             : metadata.isFetching
               ? 'checking'
-              : metadata.isPaused
+              : initialPrediction.isPaused || metadata.isPaused
                 ? 'paused'
-                : 'unavailable'
+                : bootstrapPending
+                  ? 'loading'
+                  : 'unavailable'
         }
         result={result}
-        isFetching={prediction.isFetching}
-        isPaused={prediction.isPaused}
+        isFetching={prediction.isFetching || bootstrapPending}
+        isPaused={prediction.isPaused || initialPrediction.isPaused}
         error={prediction.error}
         onRetry={() => void prediction.refetch()}
         form={
@@ -236,13 +340,13 @@ export function ApplicationPrediction() {
         publicationNotice={
           <div className={showPublicationNotice ? 'source-status' : 'sr-only'}>
             <p role="status" data-testid="publication-status">
-              {metadata.isFetching
+              {metadata.isFetching || bootstrapPending
                 ? reportingMonth
                   ? `Data through ${reportingMonth} · Checking for updates…`
                   : 'Checking the latest published month…'
                 : reportingMonth
                   ? `Data through ${reportingMonth}`
-                  : metadata.isPaused
+                  : initialPrediction.isPaused || metadata.isPaused
                     ? 'Waiting for a connection…'
                     : 'Reporting month unavailable'}
             </p>

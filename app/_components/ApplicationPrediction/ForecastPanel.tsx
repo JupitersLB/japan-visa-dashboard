@@ -19,7 +19,7 @@ type ForecastPanelProps = {
   applicationType?: string
   submittedLabel?: string
   reportingMonth?: string
-  publicationStatus: 'ready' | 'checking' | 'paused' | 'unavailable'
+  publicationStatus: 'ready' | 'checking' | 'loading' | 'paused' | 'unavailable'
   result?: ForecastResult
   isFetching: boolean
   isPaused: boolean
@@ -88,9 +88,11 @@ export function ForecastPanel({
   } else if (publicationStatus === 'unavailable') {
     status = 'Waiting for publication data'
     description = 'Retry the publication check before running a forecast.'
-  } else if (isFetching) {
+  } else if (isFetching || publicationStatus === 'loading') {
     status = result ? 'Refreshing forecast…' : 'Requesting forecast…'
-    description = `Waiting for the average and weighted backlog projections using processing rates through ${reportingMonth}.`
+    description = reportingMonth
+      ? `Waiting for the average and weighted backlog projections using processing rates through ${reportingMonth}.`
+      : 'Checking the latest published month and requesting the default forecast.'
     if (result) {
       description = hasUsableForecast
         ? `Showing the forecast based on rates through ${result.reportingMonth} while we request an update using rates through ${reportingMonth}.`
@@ -146,7 +148,7 @@ export function ForecastPanel({
             fallback={
               displayedResult || showingError
                 ? 'Unavailable'
-                : isFetching || isPaused
+                : isFetching || isPaused || publicationStatus === 'loading'
                   ? 'In progress'
                   : 'Awaiting forecast'
             }
@@ -185,7 +187,11 @@ export function ForecastPanel({
       >
         {!hasUsableForecast && !showingError && !result && (
           <ForecastActivity
-            active={isFetching || publicationStatus === 'checking'}
+            active={
+              isFetching ||
+              publicationStatus === 'checking' ||
+              publicationStatus === 'loading'
+            }
           />
         )}
         <div role="status" data-testid="forecast-status">
