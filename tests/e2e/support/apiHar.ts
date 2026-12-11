@@ -1,13 +1,33 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Page } from '@playwright/test'
 
 const apiHarPattern = /\/api\/(?:meta\/latest|predictions)(?:\?|$)/
+const recordedOrigin = 'http://127.0.0.1:3100'
 
 type HarMode = 'record' | 'update' | undefined
 
 const harPath = (name: string) =>
   join(process.cwd(), 'tests/e2e/hars', `${name}.har`)
+
+const replayHarPath = (name: string) => {
+  const sourcePath = harPath(name)
+  const port = process.env.PLAYWRIGHT_PORT || '3100'
+  if (port === '3100') return sourcePath
+
+  const targetOrigin = `http://127.0.0.1:${port}`
+  const rewrittenPath = join(
+    tmpdir(),
+    `jp-visa-${name}-${port}-${process.pid}.har`
+  )
+  const rewrittenContent = readFileSync(sourcePath, 'utf8').replaceAll(
+    recordedOrigin,
+    targetOrigin
+  )
+  writeFileSync(rewrittenPath, rewrittenContent, 'utf8')
+  return rewrittenPath
+}
 
 const validateHarMode = (name: string, path: string, mode: HarMode) => {
   if (
@@ -46,10 +66,10 @@ export const applyApiHar = async (
     const startupPath = harPath(startupHar)
     if (!existsSync(startupPath))
       throw new Error(`Missing startup HAR ${startupPath}`)
-    await page.routeFromHAR(startupPath, { url: apiHarPattern })
+    await page.routeFromHAR(replayHarPath(startupHar), { url: apiHarPattern })
   }
 
-  await page.routeFromHAR(path, {
+  await page.routeFromHAR(mode ? path : replayHarPath(name), {
     notFound: mode || startupHar ? 'fallback' : 'abort',
     update: Boolean(mode),
     updateContent: 'embed',

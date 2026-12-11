@@ -12,7 +12,7 @@ const predictionResponse: BackendPredictionResponse = {
   filters: {
     location: 'tokyo',
     application_type: 'permanent_residence',
-    submitted_from: '2025-01-01T00:00:00.000+09:00',
+    submitted_from: '2025-03-01T00:00:00+09:00',
     stats_from: '2024-01',
     stats_to: '2025-03',
   },
@@ -40,6 +40,7 @@ const predictionResponse: BackendPredictionResponse = {
   predicted_zero_month_weighted: '2025-05',
   monthly_average: 40,
   monthly_weighted: 45,
+  latest: latestMetadataResponse,
 }
 
 const emptyPredictionResponse: BackendPredictionResponse = {
@@ -80,9 +81,11 @@ const mockApiResponses = async (
   page: Page,
   prediction: BackendPredictionResponse = predictionResponse
 ) => {
+  const metadataRequests: URL[] = []
   const predictionRequests: URL[] = []
 
   await page.route('**/api/meta/latest', async (route) => {
+    metadataRequests.push(new URL(route.request().url()))
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -99,7 +102,7 @@ const mockApiResponses = async (
     })
   })
 
-  return { predictionRequests }
+  return { metadataRequests, predictionRequests }
 }
 
 const openPredictionPage = async (
@@ -117,9 +120,11 @@ const openPredictionPageWithHar = async (page: Page, name: string) => {
     name,
     name === 'prediction-osaka-extension' ? 'prediction-default' : undefined
   )
-  const request = page.waitForRequest('**/api/predictions**')
+  const response = page.waitForResponse(
+    (res) => res.url().includes('/api/predictions') && res.ok()
+  )
   await page.goto('/')
-  return new URL((await request).url())
+  return new URL((await response).url())
 }
 
 const submitPrediction = async (
@@ -216,21 +221,28 @@ test('explains office activity and reconstructed clearance from the same forecas
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.route('**/api/meta/latest', (route) =>
-    route.fulfill({
-      json: {
-        latest_month: '2026-09',
-        latest_date: '2026-09-01T00:00:00+09:00',
-        row_count: 1234,
-      },
-    })
-  )
+  const septemberLatest = {
+    latest_month: '2026-09',
+    latest_date: '2026-09-01T00:00:00+09:00',
+    row_count: 1234,
+  }
+  const metadataRequests: URL[] = []
+  await page.route('**/api/meta/latest', (route) => {
+    metadataRequests.push(new URL(route.request().url()))
+    return route.fulfill({ json: septemberLatest })
+  })
   const predictionRequests: URL[] = []
   await page.route('**/api/predictions**', (route) => {
     predictionRequests.push(new URL(route.request().url()))
     return route.fulfill({
       json: {
         ...predictionResponse,
+        filters: {
+          ...predictionResponse.filters,
+          submitted_from: '2026-01-01T00:00:00+09:00',
+          stats_to: '2026-09-01T00:00:00+09:00',
+        },
+        latest: septemberLatest,
         predicted_zero_month_average: '2027-05',
         predicted_zero_month_weighted: '2027-04',
         office_trends: septemberTrends,
@@ -271,14 +283,13 @@ test('explains office activity and reconstructed clearance from the same forecas
     page.getByRole('link', { name: 'See office activity' })
   ).toBeInViewport()
   const [request] = predictionRequests
-  expect(request.searchParams.get('stats_to')).toBe('2026-09-01T00:00:00+09:00')
-  expect(request.searchParams.get('submitted_from')).toBe(
-    '2026-01-01T00:00:00.000+09:00'
+  expect(request.searchParams.get('location')).toBe('tokyo')
+  expect(request.searchParams.get('application_type')).toBe(
+    'permanent_residence'
   )
-  expectPredictionRequest(request, {
-    location: 'tokyo',
-    applicationType: 'permanent_residence',
-  })
+  expect(request.searchParams.get('submitted_from')).toBeNull()
+  expect(request.searchParams.get('stats_to')).toBeNull()
+  expect(metadataRequests).toHaveLength(0)
   const office = page.getByRole('region', {
     name: 'Office processing and intake',
   })
@@ -602,15 +613,16 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   page,
 }) => {
   await page.clock.install()
-  let releaseMetadata!: () => void
-  const waitForMetadata = new Promise<void>((resolve) => {
-    releaseMetadata = resolve
+  let releaseStartup!: () => void
+  const waitForStartup = new Promise<void>((resolve) => {
+    releaseStartup = resolve
   })
   let month = '2025-03'
   let latestEstimate = '2025-06'
+  const metadataRequests: URL[] = []
   const predictionRequests: URL[] = []
   await page.route('**/api/meta/latest', async (route) => {
-    await waitForMetadata
+    metadataRequests.push(new URL(route.request().url()))
     await route.fulfill({
       json: {
         latest_month: month,
@@ -622,6 +634,20 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await page.route('**/api/predictions**', async (route) => {
     const url = new URL(route.request().url())
     predictionRequests.push(url)
+    if (!url.searchParams.has('submitted_from')) {
+      await waitForStartup
+      await route.fulfill({
+        json: {
+          ...predictionResponse,
+          latest: {
+            latest_month: month,
+            latest_date: month + '-01T00:00:00+09:00',
+            row_count: 672,
+          },
+        },
+      })
+      return
+    }
     const nextRelease =
       url.searchParams.get('stats_to') === '2025-04-01T00:00:00+09:00'
     await route.fulfill({
@@ -637,13 +663,16 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await page.goto('/')
   await expect(page.getByTestId('prediction-submit')).toBeDisabled()
   await expect(page.getByTestId('forecast-status')).toContainText(
+    'Requesting forecast'
+  )
+  await expect(page.getByTestId('forecast-status')).toContainText(
     'Checking the latest published month'
   )
   await expect(page.getByTestId('prediction-chart')).toBeHidden()
   await page.getByTestId('location-select').click()
   await page.getByTestId('location-option-osaka').click()
-  expect(predictionRequests).toHaveLength(0)
-  releaseMetadata()
+  expect(metadataRequests).toHaveLength(0)
+  releaseStartup()
   await expect(page.getByTestId('publication-status')).toContainText(
     'Data through March 2025'
   )
@@ -651,10 +680,9 @@ test('keeps filters usable during startup and refreshes the submitted prediction
     'April 2025 - May 2025'
   )
   expect(predictionRequests).toHaveLength(1)
+  expect(metadataRequests).toHaveLength(0)
   expect(predictionRequests[0].searchParams.get('location')).toBe('tokyo')
-  expect(predictionRequests[0].searchParams.get('submitted_from')).toBe(
-    '2025-03-01T00:00:00.000+09:00'
-  )
+  expect(predictionRequests[0].searchParams.get('submitted_from')).toBeNull()
   await expect(
     page.getByRole('textbox', { name: 'Submission month' })
   ).toHaveValue('March 2025')
@@ -671,6 +699,7 @@ test('keeps filters usable during startup and refreshes the submitted prediction
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'June 2025'
   )
+  expect(metadataRequests.length).toBeGreaterThanOrEqual(1)
   latestEstimate = '2025-07'
   await page.clock.fastForward(60 * 60 * 1000 + 1)
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
@@ -753,6 +782,11 @@ test('shows the real request and submitted filters on a reduced-motion phone lay
     releasePrediction = resolve
   })
   await page.route('**/api/predictions**', async (route) => {
+    const url = new URL(route.request().url())
+    if (!url.searchParams.has('submitted_from')) {
+      await route.fulfill({ status: 422, json: {} })
+      return
+    }
     await waitForPrediction
     const lastReading = predictionResponse.burn_down_data[2]
     await route.fulfill({
@@ -771,7 +805,11 @@ test('shows the real request and submitted filters on a reduced-motion phone lay
     })
   })
 
-  const outgoing = page.waitForRequest('**/api/predictions**')
+  const outgoing = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/predictions') &&
+      new URL(request.url()).searchParams.has('submitted_from')
+  )
   await page.goto('/')
   const submit = page.getByRole('button', { name: 'Update forecast' })
   await expect(submit).toBeEnabled()
@@ -864,8 +902,9 @@ test('preserves the previous forecast cutoff when a new publication refresh fail
   await page.route('**/api/predictions**', async (route) => {
     const request = new URL(route.request().url())
     if (
+      !request.searchParams.has('stats_to') ||
       request.searchParams.get('stats_to') ===
-      latestMetadataResponse.latest_date
+        latestMetadataResponse.latest_date
     ) {
       await route.fulfill({
         json: {
@@ -995,7 +1034,7 @@ test('explains a refresh when the previous response had no usable forecast', asy
   )
   await page.route('**/api/predictions**', async (route) => {
     const cutoff = new URL(route.request().url()).searchParams.get('stats_to')
-    if (cutoff === latestMetadataResponse.latest_date) {
+    if (!cutoff || cutoff === latestMetadataResponse.latest_date) {
       await route.fulfill({ json: emptyPredictionResponse })
       return
     }
@@ -1132,7 +1171,12 @@ test('keeps a submitted filing group when the initial forecast finishes afterwar
     respondedToInitial = resolve
   })
   await page.route('**/api/predictions**', async (route) => {
-    const location = new URL(route.request().url()).searchParams.get('location')
+    const url = new URL(route.request().url())
+    if (!url.searchParams.has('submitted_from')) {
+      await route.fulfill({ status: 422, json: {} })
+      return
+    }
+    const location = url.searchParams.get('location')
     if (location === 'tokyo') {
       await waitForInitial
       try {
@@ -1151,7 +1195,11 @@ test('keeps a submitted filing group when the initial forecast finishes afterwar
     }
   })
 
-  const outgoing = page.waitForRequest('**/api/predictions**')
+  const outgoing = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/predictions') &&
+      new URL(request.url()).searchParams.has('submitted_from')
+  )
   await page.goto('/')
   await outgoing
   await page.getByTestId('location-select').click()
@@ -1170,5 +1218,84 @@ test('keeps a submitted filing group when the initial forecast finishes afterwar
   await expect(page.getByTestId('location-select')).toContainText('Osaka')
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'June 2027'
+  )
+})
+
+test('preloads and loads the initial forecast in a single prediction request without /api/meta/latest', async ({
+  page,
+}) => {
+  const { metadataRequests, predictionRequests } =
+    await openPredictionPage(page)
+
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(page.getByTestId('publication-status')).toContainText(
+    'Data through March 2025'
+  )
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toHaveValue('March 2025')
+  await expect(page.getByTestId('prediction-submit')).toBeEnabled()
+  await expect(page.getByTestId('submitted-filters')).toHaveCount(0)
+  await expect(
+    page.getByTestId('prediction-chart').locator('canvas')
+  ).toHaveCount(1)
+
+  const preloadLinks = page.locator('link[rel="preload"][as="fetch"]')
+  expect(await preloadLinks.count()).toBeGreaterThanOrEqual(1)
+  await expect(preloadLinks.first()).toHaveAttribute(
+    'href',
+    '/api/predictions?location=tokyo&application_type=permanent_residence'
+  )
+  await expect(preloadLinks.first()).toHaveAttribute('crossorigin', 'anonymous')
+  await expect(
+    page.locator('link[rel="preload"][href="/api/meta/latest"]')
+  ).toHaveCount(0)
+  expect(predictionRequests).toHaveLength(1)
+  expect(predictionRequests[0].pathname).toBe('/api/predictions')
+  expect(predictionRequests[0].searchParams.get('location')).toBe('tokyo')
+  expect(predictionRequests[0].searchParams.get('application_type')).toBe(
+    'permanent_residence'
+  )
+  expect(predictionRequests[0].searchParams.get('submitted_from')).toBeNull()
+  expect(predictionRequests[0].searchParams.get('stats_to')).toBeNull()
+  expect(metadataRequests).toHaveLength(0)
+})
+
+test('falls back to /api/meta/latest when the initial prediction response omits latest', async ({
+  page,
+}) => {
+  const legacyPredictionResponse: BackendPredictionResponse = {
+    ...predictionResponse,
+    latest: undefined,
+  }
+  const { metadataRequests, predictionRequests } = await openPredictionPage(
+    page,
+    legacyPredictionResponse
+  )
+
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(page.getByTestId('publication-status')).toContainText(
+    'Data through March 2025'
+  )
+  await expect(
+    page.getByRole('textbox', { name: 'Submission month' })
+  ).toHaveValue('March 2025')
+  await expect(page.getByTestId('prediction-submit')).toBeEnabled()
+  await expect(
+    page.getByTestId('prediction-chart').locator('canvas')
+  ).toHaveCount(1)
+
+  expect(metadataRequests).toHaveLength(1)
+  expect(predictionRequests).toHaveLength(2)
+  expect(predictionRequests[0].searchParams.get('submitted_from')).toBeNull()
+  expect(predictionRequests[1].searchParams.get('submitted_from')).toBe(
+    '2025-03-01T00:00:00.000+09:00'
+  )
+  expect(predictionRequests[1].searchParams.get('stats_to')).toBe(
+    latestMetadataResponse.latest_date
   )
 })
