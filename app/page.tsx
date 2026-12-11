@@ -1,8 +1,11 @@
 import { ApplicationPrediction } from './_components/ApplicationPrediction'
+import { EditorialGuide } from './_components/seo/EditorialGuide'
+import { StructuredData } from './_components/seo/StructuredData'
 
 export default function Home() {
   return (
     <main className="forecast-shell">
+      <StructuredData />
       <link
         rel="preload"
         as="fetch"
@@ -17,6 +20,7 @@ export default function Home() {
           </span>
         </header>
         <ApplicationPrediction />
+        <EditorialGuide />
         <footer className="workspace-footer">
           <span>
             Forecasts describe application groups. Individual processing times

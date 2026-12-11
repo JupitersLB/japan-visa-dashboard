@@ -10,13 +10,15 @@ import {
   getNewRelicBrowserTimingHeader,
   isNewRelicBrowserTimingEnabled,
 } from '@/utils/newRelic'
+import {
+  getSiteUrl,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TITLE_DEFAULT,
+} from './_components/seo/seoConfig'
 
-const siteUrl = (() => {
-  const configuredUrl =
-    process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-  if (/^https?:\/\//.test(configuredUrl)) return configuredUrl
-  return `http://${configuredUrl}`
-})()
+const siteUrl = getSiteUrl()
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -30,22 +32,50 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: 'Japan Visa Predictions',
-  description:
-    'A modern platform providing predictive analytics for visa application processing timelines in Japan. Featuring interactive charts and user-friendly input fields for precise and personalized insights.',
+  title: {
+    default: SITE_TITLE_DEFAULT,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  category: 'utilities',
+  keywords: SITE_KEYWORDS,
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
   icons: {
-    icon: '/favicon.ico',
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
     shortcut: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
+    apple: [
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
   },
   openGraph: {
-    title: 'Japan Visa Predictions',
-    description:
-      'Predictive analytics for visa application processing timelines in Japan.',
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
     url: siteUrl,
-    siteName: 'Japan Visa Predictions',
+    siteName: SITE_NAME,
     locale: 'en_US',
     type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
   },
 }
 

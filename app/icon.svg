@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Japan Visa Predictions emblem">
+  <defs>
+    <linearGradient id="sky-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#100f1c" />
+      <stop offset="58%" stop-color="#191429" />
+      <stop offset="100%" stop-color="#271c3c" />
+    </linearGradient>
+    <radialGradient id="maskable-glow" cx="56%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#2a1e3f" stop-opacity="0.95" />
+      <stop offset="65%" stop-color="#171326" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#100f1c" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="sun-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f4b099" stop-opacity="0.45" />
+      <stop offset="55%" stop-color="#c3a3ff" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#100f1c" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sun-fill" x1="25%" y1="15%" x2="80%" y2="85%">
+      <stop offset="0%" stop-color="#ffd2bd" />
+      <stop offset="55%" stop-color="#f4b099" />
+      <stop offset="100%" stop-color="#e48e79" />
+    </linearGradient>
+    <linearGradient id="fuji-body" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#382c57" />
+      <stop offset="48%" stop-color="#251d3d" />
+      <stop offset="100%" stop-color="#161124" />
+    </linearGradient>
+    <linearGradient id="snow-grad" x1="40%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#fff7f4" />
+      <stop offset="55%" stop-color="#f4eef9" />
+      <stop offset="100%" stop-color="#d8c8ee" />
+    </linearGradient>
+    <linearGradient id="horizon-glow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c3a3ff" stop-opacity="0" />
+      <stop offset="50%" stop-color="#c3a3ff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#f4b099" stop-opacity="0.25" />
+    </linearGradient>
+    <clipPath id="tile-clip"><rect x="16" y="16" width="480" height="480" rx="108" /></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile-clip)">
+    <rect width="512" height="512" fill="url(#sky-grad)" />
+
+    <g transform="translate(256 266) scale(0.84) translate(-256 -278)">
+      <!-- Dusk ambient sun halo -->
+      <circle cx="318" cy="186" r="144" fill="url(#sun-halo)" />
+
+      <!-- Warm coral rising sun -->
+      <circle cx="318" cy="186" r="66" fill="url(#sun-fill)" />
+
+      <!-- Subtle lilac dusk cloud wisps -->
+      <rect x="82" y="218" width="112" height="10" rx="5" fill="#c3a3ff" opacity="0.22" />
+      <rect x="364" y="232" width="70" height="8" rx="4" fill="#f4b099" opacity="0.24" />
+
+      <!-- Mount Fuji main silhouette with smooth tapered base -->
+      <path
+        d="M 52 406 C 122 368 176 296 220 206 C 228 190 238 188 256 188 C 274 188 284 190 292 206 C 336 296 390 368 460 406 C 466 410 464 416 456 416 L 56 416 C 48 416 46 410 52 406 Z"
+        fill="url(#fuji-body)"
+      />
+
+      <!-- Subtle lilac ridge rim highlight -->
+      <path
+        d="M 96 382 C 150 340 192 280 223 210 C 230 194 239 192 256 192 C 273 192 282 194 289 210 C 320 280 362 340 416 382"
+        fill="none"
+        stroke="#c3a3ff"
+        stroke-opacity="0.3"
+        stroke-width="3.5"
+        stroke-linecap="round"
+      />
+
+      <!-- Crisp Mount Fuji snowcap -->
+      <path
+        d="M 222 204 C 229 190 239 188 256 188 C 273 188 283 190 290 204 C 304 234 320 262 334 282 L 306 266 L 289 292 L 266 264 L 248 290 L 226 263 L 194 284 C 204 262 214 234 222 204 Z"
+        fill="url(#snow-grad)"
+      />
+
+      <!-- Soft coral dusk reflection on right snow slope -->
+      <path
+        d="M 264 189 C 277 190 284 193 290 204 C 304 234 320 262 334 282 L 306 266 L 289 292 L 274 274 Z"
+        fill="#f4b099"
+        opacity="0.24"
+      />
+
+      <!-- Clean horizon glow accent -->
+      <line
+        x1="78"
+        y1="416"
+        x2="434"
+        y2="416"
+        stroke="url(#horizon-glow)"
+        stroke-width="4"
+        stroke-linecap="round"
+      />
+    </g>
+  </g>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#3a304a" stroke-width="8" />
+</svg>
