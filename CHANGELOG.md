@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.13.0 - 2026-12-11
+
+- Target asia-northeast1, Tokyo API URL, and regional Artifact Registry
+- Merge branches 'perf/front-coldstart' and 'perf/initial-waterfall' into perf/dashboard-combined
+- Collapse initial forecast waterfall and add API Cache-Control headers
+- Optimize frontend cold start with conditional New Relic loader and 512Mi heap sizing
+
 ## v0.12.1 - 2026-12-10
 
 - Run Playwright checks on supported Ubuntu 24.04 runners
