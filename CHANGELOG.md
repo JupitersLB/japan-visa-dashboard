@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.14.1 - 2026-12-11
+
+- chore(docker): pull node:20-alpine from mirror.gcr.io and drop external BuildKit syntax pull
+
 ## v0.14.0 - 2026-12-11
 
 - fix(pwa,seo): address all 4 review caveats (offline query reload, dynamic preload, URL scheme validation, root precache)
