@@ -1,7 +1,5 @@
-# syntax=docker/dockerfile:1.7
-
 # Stage 1: Build
-FROM node:20-alpine AS builder
+FROM mirror.gcr.io/library/node:20-alpine AS builder
 
 WORKDIR /build
 
@@ -16,7 +14,7 @@ ENV NEXT_PUBLIC_ROLLBAR_CODE_VERSION=$ROLLBAR_CODE_VERSION
 RUN --mount=type=secret,id=frontend_env,target=/build/.env.production \
     pnpm build && rm -rf .next/cache
 
-FROM node:20-alpine AS sourcemaps
+FROM mirror.gcr.io/library/node:20-alpine AS sourcemaps
 
 WORKDIR /sourcemaps
 
@@ -31,7 +29,7 @@ RUN node scripts/standalone-agent.mjs \
     && find .next/standalone/node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete \
     && ! grep -R "sourceMappingURL=.*\\.map" .next/static
 
-FROM node:20-alpine AS runner
+FROM mirror.gcr.io/library/node:20-alpine AS runner
 WORKDIR /app
 
 COPY --from=runtime-assets /build/.next/standalone ./
