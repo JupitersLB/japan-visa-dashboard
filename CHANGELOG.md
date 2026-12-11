@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0 - 2026-12-11
+
+- fix(pwa,seo): address all 4 review caveats (offline query reload, dynamic preload, URL scheme validation, root precache)
+- Merge branch 'feat/pwa-foundation' into feat/pwa-seo-combined
+- fix(pwa): make /offline self-contained without JS or external CSS chunks
+- Merge branch 'feat/seo-brand-assets' into feat/pwa-seo-combined
+- feat(seo): refresh brand assets, technical SEO, structured data, and shareable forecast URLs
+- feat(pwa): add installable manifest, safe service worker, and offline fallback UX
+
 ## v0.13.1 - 2026-12-11
 
 - Fix Tokyo BACKEND_BASE_URL secret payload and disable flaky Microsoft apt repo in CI
