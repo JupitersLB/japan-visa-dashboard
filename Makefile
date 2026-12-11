@@ -200,7 +200,7 @@ service-deploy: secrets
 	case "$$env_file" in /*|*/*) env_source="$$env_file" ;; *) env_source="./$$env_file" ;; esac; \
 	set -a; . "$$env_source"; set +a; \
 	test -n "$$BACKEND_BASE_URL" || (printf "BACKEND_BASE_URL is required\n" && exit 1); \
-	env_vars="ENVIRONMENT=production,OPTIMIZE_MEMORY=true,NODE_OPTIONS=--max-old-space-size=1024,BACKEND_BASE_URL=$$BACKEND_BASE_URL,BACKEND_AUTH_MODE=google"; \
+	env_vars="ENVIRONMENT=production,OPTIMIZE_MEMORY=true,NODE_OPTIONS=--max-old-space-size=384,BACKEND_BASE_URL=$$BACKEND_BASE_URL,BACKEND_AUTH_MODE=google"; \
 	if [ -n "$$NEXT_PUBLIC_BASE_URL" ]; then env_vars="$$env_vars,NEXT_PUBLIC_BASE_URL=$$NEXT_PUBLIC_BASE_URL"; fi; \
 	if [ -n "$$NEXT_PUBLIC_GA_ID" ]; then env_vars="$$env_vars,NEXT_PUBLIC_GA_ID=$$NEXT_PUBLIC_GA_ID"; fi; \
 	if [ -n "$$NEXT_PUBLIC_ROLLBAR_CLIENT_TOKEN" ]; then env_vars="$$env_vars,NEXT_PUBLIC_ROLLBAR_CLIENT_TOKEN=$$NEXT_PUBLIC_ROLLBAR_CLIENT_TOKEN"; fi; \

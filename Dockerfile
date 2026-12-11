@@ -28,6 +28,7 @@ FROM builder AS runtime-assets
 RUN node scripts/standalone-agent.mjs \
     && rm -f .next/standalone/.env* \
     && find .next/standalone .next/static -type f -name '*.map' -delete \
+    && find .next/standalone/node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete \
     && ! grep -R "sourceMappingURL=.*\\.map" .next/static
 
 FROM node:20-alpine AS runner
@@ -37,7 +38,8 @@ COPY --from=runtime-assets /build/.next/standalone ./
 COPY --from=runtime-assets /build/.next/static .next/static
 COPY --from=builder /build/public public
 COPY --from=builder /build/newrelic.js newrelic.js
+COPY --from=builder /build/scripts/start-server.mjs scripts/start-server.mjs
 
 ENV NODE_ENV=production HOSTNAME=0.0.0.0
 EXPOSE 3000
-CMD ["node", "-r", "newrelic", "server.js"]
+CMD ["node", "scripts/start-server.mjs", "server.js"]
