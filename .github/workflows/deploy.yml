@@ -28,7 +28,9 @@ jobs:
         run: nix develop -c make check
 
       - name: Install Playwright browsers
-        run: nix develop -c make e2e-install
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          nix develop -c make e2e-install
 
       - name: Run production Playwright tests
         run: nix develop -c make e2e-prod
