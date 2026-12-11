@@ -1,4 +1,10 @@
-import type { ReactNode, RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import type { DateTime } from 'luxon'
 import type { PredictedData } from '@/utils/types'
 import { formatEstimate, PredictionDisplay } from './PredictionDate'
@@ -18,6 +24,7 @@ type ForecastPanelProps = {
   activity?: ReturnType<typeof officeActivity>
   applicationType?: string
   submittedLabel?: string
+  shareQuery?: string
   reportingMonth?: string
   publicationStatus: 'ready' | 'checking' | 'loading' | 'paused' | 'unavailable'
   result?: ForecastResult
@@ -48,6 +55,7 @@ export function ForecastPanel({
   activity,
   applicationType,
   submittedLabel,
+  shareQuery,
   reportingMonth,
   publicationStatus,
   result,
@@ -56,6 +64,55 @@ export function ForecastPanel({
   error,
   onRetry,
 }: ForecastPanelProps) {
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleCopyShareLink = async () => {
+    if (!shareQuery || typeof window === 'undefined') return
+    const shareUrl = `${window.location.origin}${window.location.pathname}?${shareQuery}`
+    let didCopy = false
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl)
+        didCopy = true
+      }
+    } catch {
+      didCopy = false
+    }
+
+    if (!didCopy) {
+      const textarea = document.createElement('textarea')
+      textarea.value = shareUrl
+      textarea.setAttribute('readonly', '')
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      try {
+        didCopy = document.execCommand('copy')
+      } finally {
+        document.body.removeChild(textarea)
+      }
+    }
+
+    if (didCopy) {
+      setCopied(true)
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false)
+      }, 2200)
+    }
+  }
   const estimate = formatEstimate(
     result?.predictedZeroMonthAverage,
     result?.predictedZeroMonthWeighted
@@ -163,20 +220,41 @@ export function ForecastPanel({
           )}
         </div>
       </div>
-      {activity && pace?.countChange && applicationType && (
-        <p className="forecast-office-pace">
-          <span data-tone={pace.tone}>
-            In {activity.reportingMonth.toFormat('MMMM')},{' '}
-            {pace.tone === 'neutral'
-              ? 'the same number of'
-              : pace.countChange.toLowerCase()}{' '}
-            {applicationType.toLowerCase()} applications were processed{' '}
-            {pace.tone === 'neutral' ? 'as' : 'than'} in{' '}
-            {activity.reportingMonth.minus({ months: 1 }).toFormat('MMMM')}.
-          </span>{' '}
-          <a href="#office-trends-title">See office activity</a>
-        </p>
-      )}
+      {(activity && pace?.countChange && applicationType) ||
+      (shareQuery && displayedResult) ? (
+        <div className="forecast-meta-bar">
+          {activity && pace?.countChange && applicationType && (
+            <p className="forecast-office-pace">
+              <span data-tone={pace.tone}>
+                In {activity.reportingMonth.toFormat('MMMM')},{' '}
+                {pace.tone === 'neutral'
+                  ? 'the same number of'
+                  : pace.countChange.toLowerCase()}{' '}
+                {applicationType.toLowerCase()} applications were processed{' '}
+                {pace.tone === 'neutral' ? 'as' : 'than'} in{' '}
+                {activity.reportingMonth.minus({ months: 1 }).toFormat('MMMM')}.
+              </span>{' '}
+              <a href="#office-trends-title">See office activity</a>
+            </p>
+          )}
+          {shareQuery && displayedResult && (
+            <div className="forecast-share-controls">
+              <button
+                type="button"
+                className="forecast-share-button"
+                data-testid="copy-forecast-link"
+                data-copied={copied ? 'true' : 'false'}
+                onClick={() => void handleCopyShareLink()}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+              <span className="sr-only" aria-live="polite">
+                {copied ? 'Forecast link copied to clipboard.' : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : null}
       <div
         className={
           showRequestNotice || !hasUsableForecast

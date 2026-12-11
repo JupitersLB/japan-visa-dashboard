@@ -1,11 +1,15 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import type { PredictionFormData } from '@/utils/types'
 import { locationOptions, applicationTypeOptions } from '@/utils/options'
+import {
+  buildForecastShareQuery,
+  parseForecastSearchParams,
+} from '../seo/seoConfig'
 import { useJBQuery } from '../queryWrappers'
 import { PredictionForm } from './PredictionForm'
 import { ForecastPanel, type ForecastResult } from './ForecastPanel'
@@ -59,7 +63,49 @@ type InitialPredictionBootstrap =
     }
   | {
       kind: 'fallback'
+      location: PredictionFormData['location']
+      application_type: PredictionFormData['application_type']
+      submittedMonth?: DateTime
     }
+
+function resolveBootstrapTarget() {
+  const search = typeof window !== 'undefined' ? window.location.search : ''
+  const parsed = parseForecastSearchParams(search)
+  const location = parsed.location ?? initialDetails.location
+  const application_type =
+    parsed.applicationType ?? initialDetails.application_type
+  const submittedMonth = parsed.submittedMonth
+
+  if (!parsed.hasCustomParams) {
+    return {
+      location: initialDetails.location,
+      application_type: initialDetails.application_type,
+      submittedMonth: undefined,
+      url: defaultInitialPredictionUrl,
+    }
+  }
+
+  const params = new URLSearchParams({
+    location: location.value,
+    application_type: application_type.value,
+  })
+  if (submittedMonth) {
+    const submittedIso = submittedMonth
+      .setZone('Asia/Tokyo', { keepLocalTime: true })
+      .startOf('month')
+      .toISO()
+    if (submittedIso) {
+      params.set('submitted_from', submittedIso)
+    }
+  }
+
+  return {
+    location,
+    application_type,
+    submittedMonth,
+    url: `/api/predictions?${params.toString()}`,
+  }
+}
 
 function isValidLatestMetadata(
   value: LatestMetadataResponse | null | undefined
@@ -125,6 +171,18 @@ export function ApplicationPrediction() {
     result: ForecastResult
   } | null>(null)
   const form = useForm<PredictionFormData>({ defaultValues: initialDetails })
+  const didSyncUrlRef = useRef(false)
+  useEffect(() => {
+    if (didSyncUrlRef.current) return
+    didSyncUrlRef.current = true
+    const parsed = parseForecastSearchParams(window.location.search)
+    if (parsed.location) {
+      form.setValue('location', parsed.location)
+    }
+    if (parsed.applicationType) {
+      form.setValue('application_type', parsed.applicationType)
+    }
+  }, [form])
   const [draftLocation, draftApplicationType, draftDate] = useWatch({
     control: form.control,
     name: ['location', 'application_type', 'date'],
@@ -132,23 +190,37 @@ export function ApplicationPrediction() {
   const initialPrediction = useJBQuery<InitialPredictionBootstrap>({
     queryKey: ['prediction', 'initial-bootstrap'],
     queryFn: async ({ signal }) => {
+      const target = resolveBootstrapTarget()
       try {
         const data = await fetchJson<BackendPredictionResponse>(
-          defaultInitialPredictionUrl,
+          target.url,
           signal
         )
         if (!isValidLatestMetadata(data.latest)) {
-          return { kind: 'fallback' }
+          return {
+            kind: 'fallback',
+            location: target.location,
+            application_type: target.application_type,
+            submittedMonth: target.submittedMonth,
+          }
         }
         const seededLatestMonth = DateTime.fromISO(data.latest.latest_month)
         const seededReportingMonth = seededLatestMonth.toFormat('MMMM yyyy')
-        const date = parseSubmittedMonth(
-          data.filters?.submitted_from,
-          seededLatestMonth
-        )
-        const filters = toFilters({ ...initialDetails, date })
+        const date = target.submittedMonth
+          ? DateTime.min(seededLatestMonth, target.submittedMonth)
+          : parseSubmittedMonth(data.filters?.submitted_from, seededLatestMonth)
+        const filters = toFilters({
+          location: target.location,
+          application_type: target.application_type,
+          date,
+        })
         if (!filters) {
-          return { kind: 'fallback' }
+          return {
+            kind: 'fallback',
+            location: target.location,
+            application_type: target.application_type,
+            submittedMonth: target.submittedMonth,
+          }
         }
         const forecastResult: ForecastResult = {
           ...mapPredictionResponse(data),
@@ -166,7 +238,12 @@ export function ApplicationPrediction() {
         }
       } catch (error) {
         if (signal.aborted) throw error
-        return { kind: 'fallback' }
+        return {
+          kind: 'fallback',
+          location: target.location,
+          application_type: target.application_type,
+          submittedMonth: target.submittedMonth,
+        }
       }
     },
     staleTime: Infinity,
@@ -198,8 +275,26 @@ export function ApplicationPrediction() {
     if (initialPrediction.data?.kind === 'seeded') {
       setInitialSelection(initialPrediction.data.initialSelection)
     } else if (bootstrapFallback && latestMonth) {
-      const date = DateTime.min(latestMonth, DateTime.now().startOf('year'))
-      const filters = toFilters({ ...initialDetails, date })
+      const fallbackLocation =
+        initialPrediction.data?.kind === 'fallback'
+          ? initialPrediction.data.location
+          : initialDetails.location
+      const fallbackApplicationType =
+        initialPrediction.data?.kind === 'fallback'
+          ? initialPrediction.data.application_type
+          : initialDetails.application_type
+      const fallbackSubmittedMonth =
+        initialPrediction.data?.kind === 'fallback'
+          ? initialPrediction.data.submittedMonth
+          : undefined
+      const date = fallbackSubmittedMonth
+        ? DateTime.min(latestMonth, fallbackSubmittedMonth)
+        : DateTime.min(latestMonth, DateTime.now().startOf('year'))
+      const filters = toFilters({
+        location: fallbackLocation,
+        application_type: fallbackApplicationType,
+        date,
+      })
       if (filters) setInitialSelection({ date, filters })
     }
   }
@@ -282,12 +377,22 @@ export function ApplicationPrediction() {
   const handleFormSubmit = (formData: PredictionFormData) => {
     const filters = toFilters(formData)
     if (!filters || !latest) return
+    if (typeof window !== 'undefined') {
+      const shareQuery = buildForecastShareQuery(filters)
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}?${shareQuery}`
+      )
+    }
     void queryClient.invalidateQueries({
       queryKey: ['prediction', filters, latest.latest_date],
     })
     setSelection(filters)
     forecastHeading.current?.focus()
   }
+
+  const shareQuery = submitted ? buildForecastShareQuery(submitted) : undefined
 
   const applicationType = applicationTypeOptions.find(
     ({ value }) => value === submitted?.application_type
@@ -312,6 +417,7 @@ export function ApplicationPrediction() {
         activity={activity}
         applicationType={applicationType}
         submittedLabel={draftDiffers ? submittedLabel : undefined}
+        shareQuery={shareQuery}
         reportingMonth={reportingMonth}
         publicationStatus={
           reportingMonth
