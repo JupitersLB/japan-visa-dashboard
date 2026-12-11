@@ -1,4 +1,5 @@
 import { ApplicationPrediction } from './_components/ApplicationPrediction'
+import { PwaInstallButton } from './_components/pwa'
 
 export default function Home() {
   return (
@@ -15,6 +16,7 @@ export default function Home() {
             <span className="site-brand-mark" aria-hidden="true" />
             Japan Visa Predictions
           </span>
+          <PwaInstallButton />
         </header>
         <ApplicationPrediction />
         <footer className="workspace-footer">

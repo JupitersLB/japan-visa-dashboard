@@ -812,3 +812,139 @@ body {
     transform: none;
   }
 }
+
+/* PWA Controls & Offline UI */
+.pwa-install-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 36px;
+  padding: 0 0.85rem;
+  border: 1px solid #5a4058;
+  border-radius: 999px;
+  background: #211727;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.pwa-install-button:enabled:hover {
+  border-color: var(--accent);
+  background: #2b1d36;
+  color: #ffd1bb;
+}
+
+.pwa-install-button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.pwa-install-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.pwa-offline-banner {
+  border-bottom: 1px solid #63496d;
+  background: #261c35;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.pwa-offline-banner-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block: 0.6rem;
+}
+
+.pwa-offline-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 8px #ffc2b666;
+}
+
+.pwa-offline-panel {
+  max-width: 600px;
+  margin-block: clamp(24px, 6vw, 56px);
+}
+
+.pwa-offline-eyebrow {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pwa-offline-title {
+  margin-top: 8px;
+  font: 400 clamp(1.75rem, 3.8vw, 2.5rem) / 1.1 var(--editorial);
+  letter-spacing: -0.04em;
+}
+
+.pwa-offline-copy {
+  margin-top: 12px;
+  color: #e2d7eb;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.pwa-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.pwa-offline-retry {
+  min-width: 128px;
+}
+
+.pwa-offline-home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--field-height);
+  padding: 0 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--field-surface);
+  color: var(--foreground);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.pwa-offline-home-link:hover {
+  border-color: var(--focus);
+  background: var(--neutral);
+}
+
+.pwa-offline-note {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-install-button,
+  .pwa-offline-home-link {
+    transition: none;
+  }
+}

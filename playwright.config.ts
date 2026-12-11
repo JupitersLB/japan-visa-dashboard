@@ -27,6 +27,9 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
     timezoneId: 'Asia/Tokyo',
+    // Block SW interception by default so existing page.route() / HAR mocks intercept
+    // all requests; tests/e2e/pwa.spec.ts opts in with serviceWorkers: 'allow'.
+    serviceWorkers: 'block',
   },
   webServer: {
     command: webServerCommand,

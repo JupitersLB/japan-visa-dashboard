@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { ClientLayout } from './ClientLayout'
@@ -28,6 +28,11 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 })
 
+export const viewport: Viewport = {
+  themeColor: '#100f1c',
+  colorScheme: 'dark',
+}
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: 'Japan Visa Predictions',
@@ -46,6 +51,12 @@ export const metadata: Metadata = {
     siteName: 'Japan Visa Predictions',
     locale: 'en_US',
     type: 'website',
+  },
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'JP Visa Predict',
+    statusBarStyle: 'black-translucent',
   },
 }
 
