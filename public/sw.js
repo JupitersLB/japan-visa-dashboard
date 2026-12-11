@@ -43,7 +43,7 @@ function createOfflineApiResponse() {
 
 function createOfflineFallbackHtml() {
   return new Response(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | Japan Visa Predictions</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#100f1c;color:#f4eef9;font-family:system-ui,sans-serif;padding:24px}main{max-width:460px;padding:24px;border:1px solid #3a304a;border-radius:16px;background:#1a1628}h1{margin:0 0 12px;font-size:1.5rem}p{margin:0 0 16px;color:#b9afc9;line-height:1.5}a{color:#f4b099}</style></head><body><main><h1>You are offline</h1><p>Japan Visa Predictions could not reach the network. Reconnect and try again.</p><a href="/">Return to dashboard</a></main></body></html>',
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#100f1c;color:#f4eef9;font-family:system-ui,sans-serif;padding:24px}main{max-width:460px;padding:24px;border:1px solid #3a304a;border-radius:16px;background:#1a1628}h1{margin:0 0 12px;font-size:1.5rem}p{margin:0 0 16px;color:#b9afc9;line-height:1.5}a{color:#f4b099}</style></head><body><main><h1>You are offline</h1><p>Japan Visa Predictions could not reach the network. Reconnect and try again.</p><a href="/">Return to dashboard</a></main></body></html>',
     {
       status: 503,
       statusText: 'Service Unavailable',
@@ -55,6 +55,22 @@ function createOfflineFallbackHtml() {
   )
 }
 
+async function buildStandaloneOfflineResponse(response) {
+  const html = await response.text()
+  const standaloneHtml = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<link\b[^>]*rel=["'](?:stylesheet|preload)["'][^>]*>/gi, '')
+  const headers = new Headers(response.headers)
+  headers.set('Content-Type', 'text/html; charset=utf-8')
+  headers.delete('Content-Length')
+  headers.delete('Content-Encoding')
+  return new Response(standaloneHtml, {
+    status: 200,
+    statusText: 'OK',
+    headers,
+  })
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -64,7 +80,11 @@ self.addEventListener('install', (event) => {
           try {
             const response = await fetch(url, { cache: 'reload' })
             if (isCacheableResponse(response)) {
-              await cache.put(url, response)
+              const cachedResponse =
+                url === '/offline'
+                  ? await buildStandaloneOfflineResponse(response)
+                  : response
+              await cache.put(url, cachedResponse)
             }
           } catch {
             // Optional precache entries must not block SW installation.
@@ -95,7 +115,12 @@ async function handleNavigation(request) {
     const response = await fetch(request)
     if (isCacheableResponse(response)) {
       const cache = await caches.open(SHELL_CACHE)
-      await cache.put(request, response.clone()).catch(() => {})
+      const url = new URL(request.url)
+      const cachedResponse =
+        url.pathname === '/offline'
+          ? await buildStandaloneOfflineResponse(response.clone())
+          : response.clone()
+      await cache.put(request, cachedResponse).catch(() => {})
     }
     return response
   } catch {

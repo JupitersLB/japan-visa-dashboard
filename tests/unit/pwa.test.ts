@@ -409,4 +409,31 @@ describe('public/sw.js caching and lifecycle contract', () => {
       'Branded Offline Page'
     )
   })
+
+  it('strips external script and stylesheet tags when precaching /offline so it stays self-contained', async () => {
+    const fetchMock = vi.fn(async (input: Request | string) => {
+      const target = typeof input === 'string' ? input : input.url
+      if (target === '/offline') {
+        return new Response(
+          '<!doctype html><html><head><link rel="stylesheet" href="/_next/static/css/app.css"/><script src="/_next/static/chunks/main-app.js"></script></head><body><style>body{background:#100f1c}</style><main><form method="get"><button type="submit">Try again</button></form></main><script>self.__next_f.push([1,"x"])</script></body></html>',
+          {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          }
+        )
+      }
+      return new Response('{}', { status: 200 })
+    })
+
+    const sw = createSwHarness(fetchMock)
+    await sw.dispatchLifecycle('install')
+
+    const shell = await sw.caches.open('jvp-shell-v1')
+    const cachedOffline = await shell.match('/offline')
+    const html = await cachedOffline?.text()
+    expect(html).toContain('<style>body{background:#100f1c}</style>')
+    expect(html).toContain('Try again')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('rel="stylesheet"')
+  })
 })

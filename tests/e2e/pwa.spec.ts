@@ -426,3 +426,88 @@ test('preserves single preloaded /api/predictions arrival and live forecast upda
   expect(predictionRequests).toHaveLength(2)
   expect(predictionRequests[1].searchParams.get('location')).toBe('osaka')
 })
+
+test('renders self-contained dark styling and recovers via Try again and home link on first-visit offline navigation', async ({
+  page,
+  context,
+}) => {
+  let networkOffline = false
+  await context.route('**/api/predictions**', (route) =>
+    route.fulfill({ json: samplePredictionResponse })
+  )
+  await context.route('**/uncached-offline-*', async (route) => {
+    if (networkOffline) {
+      await route.abort('internetdisconnected')
+      return
+    }
+    await route.continue()
+  })
+
+  // Visit ONLY / online (never visit /offline online beforehand)
+  await page.goto('/')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await waitForControllingServiceWorker(page)
+
+  // Go offline and navigate to an uncached route
+  const failedOfflineAssets: string[] = []
+  page.on('requestfailed', (req) => {
+    if (req.url().includes('/_next/static/')) {
+      failedOfflineAssets.push(req.url())
+    }
+  })
+
+  networkOffline = true
+  await context.setOffline(true)
+  await page.goto('/uncached-offline-recovery-probe')
+
+  const offlineHeading = page.getByRole('heading', {
+    name: /currently offline/i,
+  })
+  await expect(offlineHeading).toBeVisible()
+  expect(failedOfflineAssets).toEqual([])
+
+  // Verify embedded critical CSS keeps branded midnight-plum styling even when static CSS chunks are uncached
+  const styles = await page.evaluate(() => {
+    const bodyBg = window.getComputedStyle(document.body).backgroundColor
+    const panel = document.querySelector('.pwa-offline-panel')
+    const panelBg = panel
+      ? window.getComputedStyle(panel).backgroundColor
+      : null
+    return { bodyBg, panelBg }
+  })
+  expect(styles.bodyBg).toBe('rgb(16, 15, 28)')
+  expect(styles.panelBg).toBe('rgb(26, 22, 40)')
+
+  // Clicking "Try again" while still offline must trigger a real native navigation and land cleanly on offline UI
+  const retryButton = page.getByRole('button', { name: 'Try again' })
+  await Promise.all([page.waitForEvent('framenavigated'), retryButton.click()])
+  await expect(offlineHeading).toBeVisible()
+  expect(failedOfflineAssets).toEqual([])
+
+  // Reconnect and click "Try again" -> must perform a real navigation to the server and leave the offline fallback
+  networkOffline = false
+  await context.setOffline(false)
+  const [liveResponse] = await Promise.all([
+    page.waitForResponse((res) =>
+      res.url().includes('/uncached-offline-recovery-probe')
+    ),
+    retryButton.click(),
+  ])
+  expect(liveResponse.status()).toBe(404)
+  await expect(offlineHeading).toHaveCount(0)
+
+  // Also verify "Return to dashboard" recovers back to / cleanly from offline fallback
+  networkOffline = true
+  await context.setOffline(true)
+  await page.goto('/uncached-offline-home-probe')
+  await expect(offlineHeading).toBeVisible()
+  networkOffline = false
+  await context.setOffline(false)
+  await page.getByRole('link', { name: 'Return to dashboard' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+})
