@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.13.1 - 2026-12-11
+
+- Fix Tokyo BACKEND_BASE_URL secret payload and disable flaky Microsoft apt repo in CI
+
 ## v0.13.0 - 2026-12-11
 
 - Target asia-northeast1, Tokyo API URL, and regional Artifact Registry
