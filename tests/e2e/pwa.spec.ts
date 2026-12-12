@@ -76,6 +76,9 @@ test('serves valid /manifest.webmanifest and PWA head metadata', async ({
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
+    launch_handler: {
+      client_mode: 'focus-existing',
+    },
     background_color: '#100f1c',
     theme_color: '#100f1c',
     categories: ['utilities', 'productivity', 'travel'],
@@ -102,16 +105,29 @@ test('serves valid /manifest.webmanifest and PWA head metadata', async ({
     },
   ])
 
-  expect(manifest.shortcuts).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        url: '/?location=tokyo&application_type=permanent_residence',
-      }),
-      expect.objectContaining({
-        url: '/?location=osaka&application_type=permanent_residence',
-      }),
-    ])
-  )
+  expect(manifest.shortcuts).toHaveLength(5)
+  expect(manifest.shortcuts).toEqual([
+    expect.objectContaining({
+      name: 'Tokyo Permanent Residence',
+      url: '/?location=tokyo&application_type=permanent_residence',
+    }),
+    expect.objectContaining({
+      name: 'Osaka Permanent Residence',
+      url: '/?location=osaka&application_type=permanent_residence',
+    }),
+    expect.objectContaining({
+      name: 'Tokyo Visa Extension',
+      url: '/?location=tokyo&application_type=extension',
+    }),
+    expect.objectContaining({
+      name: 'HSP Points Calculator',
+      url: '/calculators/hsp-points',
+    }),
+    expect.objectContaining({
+      name: 'Regional Office Rankings',
+      url: '/rankings',
+    }),
+  ])
 
   await page.route('**/api/predictions**', (route) =>
     route.fulfill({ json: samplePredictionResponse })
@@ -273,7 +289,7 @@ test('caches 200 API forecasts for offline reuse while never caching 400 or 500 
         fetch(err500Url),
         fetch(err400Url),
       ])
-      const cache = await caches.open('jvp-data-v1')
+      const cache = await caches.open('jvp-data-v2')
       const keys = (await cache.keys()).map((req) => new URL(req.url).search)
       return {
         okStatus: okRes.status,
@@ -509,5 +525,362 @@ test('renders self-contained dark styling and recovers via Try again and home li
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
     'April 2025 - May 2025'
+  )
+})
+
+test('saves and restores watchlist filings across reloads and shows Since your last visit delta badges', async ({
+  page,
+  context,
+}) => {
+  let latestMonth = '2025-03'
+  let osakaAverage = '2025-06'
+  let osakaWeighted = '2025-07'
+
+  await context.route('**/api/push/status', (route) =>
+    route.fulfill({
+      json: {
+        enabled: false,
+        vapid_public_key: null,
+        subscription_count: 0,
+      },
+    })
+  )
+
+  await context.route('**/api/predictions**', async (route) => {
+    const reqUrl = new URL(route.request().url())
+    const location = reqUrl.searchParams.get('location') || 'tokyo'
+    const appType =
+      reqUrl.searchParams.get('application_type') || 'permanent_residence'
+    const submittedFrom =
+      reqUrl.searchParams.get('submitted_from') || '2025-03-01T00:00:00+09:00'
+
+    await route.fulfill({
+      json: {
+        ...samplePredictionResponse,
+        filters: {
+          ...samplePredictionResponse.filters,
+          location,
+          application_type: appType,
+          submitted_from: submittedFrom,
+          stats_to: latestMonth,
+        },
+        predicted_zero_month_average:
+          location === 'osaka' ? osakaAverage : '2025-04',
+        predicted_zero_month_weighted:
+          location === 'osaka' ? osakaWeighted : '2025-05',
+        latest: {
+          latest_month: latestMonth,
+          latest_date: `${latestMonth}-01T00:00:00+09:00`,
+          row_count: 1234,
+        },
+      },
+    })
+  })
+
+  await page.goto(
+    '/?location=osaka&application_type=permanent_residence&submitted_from=2025-02'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'June 2025 - July 2025'
+  )
+
+  const saveButton = page.getByTestId('pwa-save-filing')
+  await expect(saveButton).toHaveText('Save this filing')
+  await saveButton.click()
+  await expect(saveButton).toHaveText('Saved')
+
+  const osakaChipId = 'osaka::permanent_residence::2025-02'
+  const osakaLink = page.getByTestId(`pwa-watchlist-link-${osakaChipId}`)
+  await expect(osakaLink).toBeVisible()
+  await expect(osakaLink).toContainText('Osaka · Permanent residence')
+
+  // Reload and verify watchlist persists
+  await page.reload()
+  await expect(osakaLink).toBeVisible()
+  await expect(page.getByTestId('pwa-watchlist-delta')).toHaveCount(0)
+
+  // Navigate to default Tokyo view and restore saved Osaka filing via chip link
+  await page.goto('/')
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+  await expect(osakaLink).toBeVisible()
+  await osakaLink.click()
+  await expect(page).toHaveURL(
+    /location=osaka&application_type=permanent_residence&submitted_from=2025-02/
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'June 2025 - July 2025'
+  )
+
+  // Simulate new monthly e-Stat release changing both reporting month and estimate
+  latestMonth = '2025-04'
+  osakaAverage = '2025-07'
+  osakaWeighted = '2025-08'
+  await page.reload()
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'July 2025 - August 2025'
+  )
+
+  const deltaBanner = page.getByTestId('pwa-watchlist-delta')
+  await expect(deltaBanner).toBeVisible()
+  await expect(deltaBanner).toContainText('Since your last visit')
+  await expect(deltaBanner).toContainText(
+    'Estimate moved from June 2025 - July 2025 to July 2025 - August 2025 (April 2025 data)'
+  )
+
+  // Acknowledge delta and verify it clears across reload
+  await page.getByTestId('pwa-acknowledge-delta').click()
+  await expect(deltaBanner).toHaveCount(0)
+  await page.reload()
+  await expect(deltaBanner).toHaveCount(0)
+
+  // Remove saved filing
+  await page.getByTestId(`pwa-watchlist-remove-${osakaChipId}`).click()
+  await expect(page.getByTestId('pwa-watchlist-empty')).toBeVisible()
+})
+
+test('shares forecasts via navigator.share and falls back cleanly to clipboard copy', async ({
+  page,
+  context,
+}) => {
+  await context.route('**/api/push/status', (route) =>
+    route.fulfill({
+      json: { enabled: false, vapid_public_key: null, subscription_count: 0 },
+    })
+  )
+  await context.route('**/api/predictions**', (route) =>
+    route.fulfill({ json: samplePredictionResponse })
+  )
+
+  // 1. Native Web Share path
+  await page.addInitScript(() => {
+    const win = window as Window & {
+      __sharedPayload?: { title?: string; text?: string; url?: string }
+    }
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: { title?: string; text?: string; url?: string }) => {
+        win.__sharedPayload = data
+      },
+    })
+  })
+
+  await page.goto(
+    '/?location=tokyo&application_type=permanent_residence&submitted_from=2025-03'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+
+  const shareButton = page.getByTestId('pwa-share-forecast')
+  await shareButton.click()
+  await expect(shareButton).toHaveText('Shared')
+  const sharedPayload = await page.evaluate(
+    () =>
+      (
+        window as Window & {
+          __sharedPayload?: { title?: string; text?: string; url?: string }
+        }
+      ).__sharedPayload
+  )
+  expect(sharedPayload?.title).toContain('Tokyo Permanent residence')
+  expect(sharedPayload?.url).toContain(
+    '/?location=tokyo&application_type=permanent_residence&submitted_from=2025-03'
+  )
+
+  // 2. Clipboard fallback when navigator.share is unavailable
+  await page.addInitScript(() => {
+    const win = window as Window & { __copiedShareUrl?: string }
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    })
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          win.__copiedShareUrl = text
+        },
+      },
+    })
+  })
+
+  await page.goto(
+    '/?location=tokyo&application_type=permanent_residence&submitted_from=2025-03'
+  )
+  await expect(page.getByTestId('prediction-estimation-value')).toHaveText(
+    'April 2025 - May 2025'
+  )
+
+  await shareButton.click()
+  await expect(shareButton).toHaveText('Link copied')
+  const copiedUrl = await page.evaluate(
+    () => (window as Window & { __copiedShareUrl?: string }).__copiedShareUrl
+  )
+  expect(copiedUrl).toContain(
+    '/?location=tokyo&application_type=permanent_residence&submitted_from=2025-03'
+  )
+})
+
+test('renders Monthly e-Stat Release Alerts card with graceful disabled state, user-initiated opt-in, and iOS standalone guidance', async ({
+  page,
+  context,
+}) => {
+  await context.route('**/api/predictions**', (route) =>
+    route.fulfill({ json: samplePredictionResponse })
+  )
+
+  // 1. Disabled backend status (no auto-prompting)
+  await context.route('**/api/push/status', (route) =>
+    route.fulfill({
+      json: { enabled: false, vapid_public_key: null, subscription_count: 0 },
+    })
+  )
+
+  await page.goto('/')
+  await expect(page.getByTestId('pwa-push-card')).toBeVisible()
+  await expect(page.getByTestId('pwa-push-unavailable')).toContainText(
+    'Monthly push alerts activate automatically once VAPID keys are configured.'
+  )
+
+  // 2. Enabled backend status with user-initiated subscribe & disable
+  await context.unroute('**/api/push/status')
+  await context.route('**/api/push/status', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        vapid_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa',
+        subscription_count: 3,
+      },
+    })
+  )
+
+  const subscribeRequests: Array<{ method: string; body: unknown }> = []
+  await context.route('**/api/push/subscribe', async (route) => {
+    const method = route.request().method()
+    subscribeRequests.push({
+      method,
+      body: route.request().postDataJSON(),
+    })
+    if (method === 'POST') {
+      await route.fulfill({
+        status: 201,
+        json: { status: 'subscribed', subscription_count: 4 },
+      })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      json: { status: 'unsubscribed', removed: true },
+    })
+  })
+
+  await page.addInitScript(() => {
+    const win = window as Window & { __pushPermissionPrompted?: boolean }
+    win.__pushPermissionPrompted = false
+
+    let activeSub: {
+      endpoint: string
+      toJSON: () => {
+        endpoint: string
+        keys: { p256dh: string; auth: string }
+      }
+      unsubscribe: () => Promise<boolean>
+    } | null = null
+
+    const mockNotification = {
+      permission: 'default',
+      requestPermission: async () => {
+        win.__pushPermissionPrompted = true
+        mockNotification.permission = 'granted'
+        return 'granted'
+      },
+    }
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: mockNotification,
+    })
+    Object.defineProperty(window, 'PushManager', {
+      configurable: true,
+      value: function PushManager() {},
+    })
+
+    const mockRegistration = {
+      pushManager: {
+        getSubscription: async () => activeSub,
+        subscribe: async () => {
+          activeSub = {
+            endpoint: 'https://push.example/subscription/abc',
+            toJSON: () => ({
+              endpoint: 'https://push.example/subscription/abc',
+              keys: { p256dh: 'mock-p256dh', auth: 'mock-auth' },
+            }),
+            unsubscribe: async () => {
+              activeSub = null
+              return true
+            },
+          }
+          return activeSub
+        },
+      },
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register: async () => mockRegistration,
+        getRegistration: async () => mockRegistration,
+        ready: Promise.resolve(mockRegistration),
+      },
+    })
+  })
+
+  await page.goto('/')
+  const enableButton = page.getByTestId('pwa-push-enable')
+  await expect(enableButton).toBeVisible()
+
+  // Must NEVER auto-prompt Notification.requestPermission() on page arrival
+  expect(
+    await page.evaluate(
+      () =>
+        (window as Window & { __pushPermissionPrompted?: boolean })
+          .__pushPermissionPrompted
+    )
+  ).toBe(false)
+
+  await enableButton.click()
+  await expect(page.getByTestId('pwa-push-subscribed-badge')).toHaveText(
+    'Alerts enabled'
+  )
+  expect(subscribeRequests[0]).toMatchObject({
+    method: 'POST',
+    body: {
+      endpoint: 'https://push.example/subscription/abc',
+      keys: { p256dh: 'mock-p256dh', auth: 'mock-auth' },
+    },
+  })
+
+  await page.getByTestId('pwa-push-disable').click()
+  await expect(enableButton).toBeVisible()
+  expect(subscribeRequests[1]).toMatchObject({
+    method: 'DELETE',
+    body: { endpoint: 'https://push.example/subscription/abc' },
+  })
+
+  // 3. iOS Safari outside standalone mode shows explicit Add to Home Screen guidance
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+    })
+    Object.defineProperty(navigator, 'standalone', {
+      configurable: true,
+      value: false,
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('pwa-push-ios-hint')).toContainText(
+    'Add to Home Screen first to enable monthly alerts on iOS.'
   )
 })
