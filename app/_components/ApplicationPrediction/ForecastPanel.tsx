@@ -6,8 +6,12 @@ import {
   type RefObject,
 } from 'react'
 import type { DateTime } from 'luxon'
-import type { PredictedData } from '@/utils/types'
-import { formatEstimate, PredictionDisplay } from './PredictionDate'
+import type { ApplicationType, PredictedData } from '@/utils/types'
+import {
+  formatEstimate,
+  formatV2Estimate,
+  PredictionDisplay,
+} from './PredictionDate'
 import { ForecastComparison } from './ForecastComparison'
 import { type officeActivity, paceComparison } from './officeActivity'
 
@@ -23,6 +27,7 @@ type ForecastPanelProps = {
   hasChart: boolean
   activity?: ReturnType<typeof officeActivity>
   applicationType?: string
+  applicationTypeValue?: ApplicationType
   submittedLabel?: string
   shareQuery?: string
   reportingMonth?: string
@@ -54,6 +59,7 @@ export function ForecastPanel({
   hasChart,
   activity,
   applicationType,
+  applicationTypeValue,
   submittedLabel,
   shareQuery,
   reportingMonth,
@@ -113,10 +119,12 @@ export function ForecastPanel({
       }, 2200)
     }
   }
-  const estimate = formatEstimate(
+  const v2Estimate = formatV2Estimate(result?.forecastV2)
+  const legacyEstimate = formatEstimate(
     result?.predictedZeroMonthAverage,
     result?.predictedZeroMonthWeighted
   )
+  const estimate = v2Estimate || legacyEstimate
   const pace = activity && paceComparison(activity.processed, activity.previous)
   const hasUsableForecast = Boolean(estimate || hasChart)
   const previousEmptyMessage =
@@ -177,6 +185,7 @@ export function ForecastPanel({
 
   const displayedResult =
     !showRequestNotice || hasUsableForecast ? result : undefined
+  const volatilityAlert = displayedResult?.forecastV2?.regimeVolatilityAlert
 
   return (
     <section
@@ -210,6 +219,9 @@ export function ForecastPanel({
                   : 'Awaiting forecast'
             }
             reportingMonth={displayedResult?.reportingMonth}
+            forecastV2={displayedResult?.forecastV2}
+            approvalStats={displayedResult?.approvalStats}
+            applicationTypeValue={applicationTypeValue}
           />
           {displayedResult && (
             <ForecastComparison
@@ -219,6 +231,23 @@ export function ForecastPanel({
             />
           )}
         </div>
+        {volatilityAlert?.active && (
+          <aside
+            className="volatility-callout"
+            role="note"
+            aria-label="Filing volatility notice"
+            data-testid="regime-volatility-alert"
+          >
+            <strong className="volatility-callout-title">
+              {volatilityAlert.title ||
+                'High filing surge & regime volatility notice'}
+            </strong>
+            <p className="volatility-callout-body">
+              {volatilityAlert.message ||
+                'Recent filings or processing throughput shifted sharply compared with historical norms. Plan around the Conservative (P80) band and choose Early, Mid, or Late submission timing above.'}
+            </p>
+          </aside>
+        )}
       </div>
       {(activity && pace?.countChange && applicationType) ||
       (shareQuery && displayedResult) ? (

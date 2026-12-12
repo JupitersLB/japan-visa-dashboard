@@ -18,7 +18,10 @@ const allowedQueryParameters = new Set([
   'submitted_from',
   'stats_from',
   'stats_to',
+  'submission_timing',
 ])
+
+const allowedSubmissionTimings = new Set(['early', 'mid', 'late'])
 
 export async function GET(request: NextRequest) {
   const rateLimitResponse = rateLimitProxyRequest(request, 'predictions')
@@ -37,6 +40,22 @@ export async function GET(request: NextRequest) {
         detail: {
           code: 'unknown_query_parameters',
           parameters: unknownParameters,
+        },
+      },
+      { status: 400, headers: { 'Cache-Control': errorCacheControl } }
+    )
+  }
+
+  const submissionTiming = request.nextUrl.searchParams.get('submission_timing')
+  if (
+    submissionTiming !== null &&
+    !allowedSubmissionTimings.has(submissionTiming)
+  ) {
+    return NextResponse.json(
+      {
+        detail: {
+          code: 'invalid_submission_timing',
+          allowed: ['early', 'mid', 'late'],
         },
       },
       { status: 400, headers: { 'Cache-Control': errorCacheControl } }
