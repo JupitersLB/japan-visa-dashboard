@@ -1,9 +1,9 @@
 'use client'
 
-import React, { ReactNode } from 'react'
+import React, { ReactNode, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { PwaProvider } from './_components/pwa'
+import { clearAppBadge, PwaProvider } from './_components/pwa'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,9 +16,31 @@ const queryClient = new QueryClient({
   },
 })
 
-export const ClientLayout = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={queryClient}>
-    <PwaProvider>{children}</PwaProvider>
-    {process.env.NODE_ENV === 'development' && <ReactQueryDevtools />}
-  </QueryClientProvider>
-)
+export const ClientLayout = ({ children }: { children: ReactNode }) => {
+  useEffect(() => {
+    void clearAppBadge()
+
+    const handleFocus = () => {
+      void clearAppBadge()
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void clearAppBadge()
+      }
+    }
+
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <PwaProvider>{children}</PwaProvider>
+      {process.env.NODE_ENV === 'development' && <ReactQueryDevtools />}
+    </QueryClientProvider>
+  )
+}

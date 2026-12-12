@@ -1,5 +1,9 @@
 import { ApplicationPrediction } from './_components/ApplicationPrediction'
-import { PwaInstallButton } from './_components/pwa'
+import {
+  PushAlertsCard,
+  PwaInstallButton,
+  WatchlistBar,
+} from './_components/pwa'
 import { EditorialGuide } from './_components/seo/EditorialGuide'
 import { buildInitialPredictionPreloadHref } from './_components/seo/seoConfig'
 import { StructuredData } from './_components/seo/StructuredData'
@@ -30,6 +34,8 @@ export default async function Home({ searchParams }: HomeProps) {
           <PwaInstallButton />
         </header>
         <ApplicationPrediction />
+        <WatchlistBar />
+        <PushAlertsCard />
         <EditorialGuide />
         <footer className="workspace-footer">
           <span>

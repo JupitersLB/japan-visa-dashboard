@@ -1,6 +1,6 @@
-const SHELL_CACHE = 'jvp-shell-v1'
-const DATA_CACHE = 'jvp-data-v1'
-const STATIC_CACHE = 'jvp-static-v1'
+const SHELL_CACHE = 'jvp-shell-v2'
+const DATA_CACHE = 'jvp-data-v2'
+const STATIC_CACHE = 'jvp-static-v2'
 const CACHE_ALLOWLIST = [SHELL_CACHE, DATA_CACHE, STATIC_CACHE]
 
 const PRECACHE_URLS = ['/', '/offline', '/manifest.webmanifest']
@@ -205,4 +205,151 @@ self.addEventListener('fetch', (event) => {
   if (STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
     event.respondWith(handleStaticAsset(request, event))
   }
+})
+
+function resolveNotificationPath(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return '/'
+  }
+  const trimmed = rawUrl.trim()
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed
+  }
+  try {
+    const parsed = new URL(trimmed, self.location.origin)
+    if (parsed.origin === self.location.origin) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`
+    }
+  } catch {
+    // Fall back to dashboard root for invalid URLs.
+  }
+  return '/'
+}
+
+function parsePushPayload(event) {
+  const fallback = {
+    title: 'Japan Visa Predictions',
+    body: 'New monthly e-Stat immigration statistics are available.',
+    url: '/',
+    reporting_month: null,
+  }
+
+  if (!event || !event.data) {
+    return fallback
+  }
+
+  try {
+    const parsed = event.data.json()
+    if (parsed && typeof parsed === 'object') {
+      return {
+        title:
+          typeof parsed.title === 'string' && parsed.title.trim()
+            ? parsed.title.trim()
+            : fallback.title,
+        body:
+          typeof parsed.body === 'string' && parsed.body.trim()
+            ? parsed.body.trim()
+            : fallback.body,
+        url: resolveNotificationPath(parsed.url),
+        reporting_month:
+          typeof parsed.reporting_month === 'string' &&
+          parsed.reporting_month.trim()
+            ? parsed.reporting_month.trim()
+            : null,
+      }
+    }
+  } catch {
+    try {
+      const text = event.data.text()
+      if (typeof text === 'string' && text.trim()) {
+        return {
+          ...fallback,
+          body: text.trim(),
+        }
+      }
+    } catch {
+      // Fall back to default copy when push payload cannot be read.
+    }
+  }
+
+  return fallback
+}
+
+self.addEventListener('push', (event) => {
+  const payload = parsePushPayload(event)
+  event.waitUntil(
+    (async () => {
+      if (
+        self.registration &&
+        typeof self.registration.showNotification === 'function'
+      ) {
+        await self.registration.showNotification(payload.title, {
+          body: payload.body,
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+          tag: payload.reporting_month
+            ? `jvp-release-${payload.reporting_month}`
+            : 'jvp-release',
+          data: {
+            url: payload.url,
+            reporting_month: payload.reporting_month,
+          },
+        })
+      }
+
+      if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+        await Promise.resolve(self.navigator.setAppBadge(1)).catch(() => {})
+      }
+    })()
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  if (event.notification && typeof event.notification.close === 'function') {
+    event.notification.close()
+  }
+
+  const targetPath = resolveNotificationPath(event.notification?.data?.url)
+  const targetUrl = new URL(targetPath, self.location.origin).href
+
+  event.waitUntil(
+    (async () => {
+      if (
+        self.navigator &&
+        typeof self.navigator.clearAppBadge === 'function'
+      ) {
+        await Promise.resolve(self.navigator.clearAppBadge()).catch(() => {})
+      }
+
+      if (self.clients && typeof self.clients.matchAll === 'function') {
+        const windowClients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        })
+        for (const client of windowClients) {
+          try {
+            const clientOrigin = new URL(client.url).origin
+            if (clientOrigin === self.location.origin) {
+              if (
+                client.url !== targetUrl &&
+                typeof client.navigate === 'function'
+              ) {
+                await client.navigate(targetUrl).catch(() => {})
+              }
+              if (typeof client.focus === 'function') {
+                await client.focus()
+              }
+              return
+            }
+          } catch {
+            // Skip clients with invalid URLs and continue scanning.
+          }
+        }
+      }
+
+      if (self.clients && typeof self.clients.openWindow === 'function') {
+        await self.clients.openWindow(targetUrl)
+      }
+    })()
+  )
 })
