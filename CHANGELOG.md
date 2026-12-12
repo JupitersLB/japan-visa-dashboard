@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.15.0 - 2026-12-12
+
+- Merge branch 'feat/dash-seo-pages-hsp-ja-reports' into feat/dash-v2-combined
+- fix(seo,reports): read live approval_stats.approval_rate, 404 future/invalid report months, and link trust footer
+- Merge branch 'feat/dash-seo-pages-hsp-ja-reports' into feat/dash-v2-combined
+- Merge branch 'feat/dash-v2-ui-rankings-trust' into feat/dash-v2-combined
+- Merge branch 'feat/dash-pwa-p1-p3' into feat/dash-v2-combined
+- feat(v2): upgrade forecast UI to P20/P50/P80 bands and add rankings, approval rates, COE, reverse planner, and trust pages
+- feat(pwa): deliver P1-P3 watchlist, share, push alerts, badging, and manifest shortcuts
+- feat(seo,hsp,reports): add 72 EN+JA office pages, HSP calculator, monthly reports, and expanded sitemap
+
 ## v0.14.1 - 2026-12-11
 
 - chore(docker): pull node:20-alpine from mirror.gcr.io and drop external BuildKit syntax pull
