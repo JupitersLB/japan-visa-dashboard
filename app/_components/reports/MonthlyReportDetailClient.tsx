@@ -16,20 +16,26 @@ export function MonthlyReportDetailClient({
   initialReport,
 }: MonthlyReportDetailClientProps) {
   const [report, setReport] = useState<MonthlyReportDetail>(initialReport)
+  const [notPublished, setNotPublished] = useState(false)
 
   useEffect(() => {
     let active = true
     fetch(`/api/reports/${encodeURIComponent(initialReport.month)}`)
       .then(async (res) => {
+        if (res.status === 404) {
+          if (active) setNotPublished(true)
+          return null
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return (await res.json()) as unknown
       })
       .then((payload) => {
-        if (!active) return
+        if (!active || !payload) return
+        setNotPublished(false)
         setReport(normalizeReportDetailPayload(initialReport.month, payload))
       })
       .catch(() => {
-        // Keep verified baseline snapshot rendered cleanly
+        // Keep verified baseline snapshot rendered cleanly on transient network error
       })
 
     return () => {
@@ -38,6 +44,27 @@ export function MonthlyReportDetailClient({
   }, [initialReport.month])
 
   const monthTitle = formatReportMonthTitle(report.month)
+
+  if (notPublished) {
+    return (
+      <section
+        className="workspace-panel"
+        data-testid="monthly-report-not-published"
+      >
+        <h2>Report Not Yet Published — {monthTitle}</h2>
+        <p className="growth-muted-copy">
+          Official Immigration Services Agency e-Stat statistics for{' '}
+          {monthTitle} are not available yet. Monthly releases typically publish
+          around the 28th of each month.
+        </p>
+        <div className="growth-inline-actions">
+          <Link href="/reports" className="forecast-submit growth-cta-link">
+            Browse Published Reports →
+          </Link>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <div
