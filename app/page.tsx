@@ -1,4 +1,7 @@
+import Link from 'next/link'
 import { ApplicationPrediction } from './_components/ApplicationPrediction'
+import { SiteFooter } from './_components/nav/SiteFooter'
+import { SiteNav } from './_components/nav/SiteNav'
 import { PwaInstallButton } from './_components/pwa'
 import { EditorialGuide } from './_components/seo/EditorialGuide'
 import { buildInitialPredictionPreloadHref } from './_components/seo/seoConfig'
@@ -22,21 +25,17 @@ export default async function Home({ searchParams }: HomeProps) {
         crossOrigin="anonymous"
       />
       <div className="forecast-container">
-        <header className="site-masthead">
-          <span className="site-brand">
+        <header className="site-masthead site-masthead-with-nav">
+          <Link href="/" className="site-brand site-brand-link">
             <span className="site-brand-mark" aria-hidden="true" />
             Japan Visa Predictions
-          </span>
+          </Link>
+          <SiteNav />
           <PwaInstallButton />
         </header>
         <ApplicationPrediction />
         <EditorialGuide />
-        <footer className="workspace-footer">
-          <span>
-            Forecasts describe application groups. Individual processing times
-            vary.
-          </span>
-        </footer>
+        <SiteFooter />
       </div>
     </main>
   )

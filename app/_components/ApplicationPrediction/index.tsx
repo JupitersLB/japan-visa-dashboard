@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { skipToken, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import type { PredictionFormData } from '@/utils/types'
+import type { PredictionFormData, SubmissionTiming } from '@/utils/types'
 import { locationOptions, applicationTypeOptions } from '@/utils/options'
 import {
   buildForecastShareQuery,
@@ -30,7 +30,7 @@ const initialDetails = {
     value: 'permanent_residence',
     label: 'Permanent residence',
   },
-} satisfies Omit<PredictionFormData, 'date'>
+} satisfies Omit<PredictionFormData, 'date' | 'submission_timing'>
 
 const defaultInitialPredictionUrl = `/api/predictions?${new URLSearchParams({
   location: initialDetails.location.value,
@@ -49,6 +49,7 @@ type SubmittedFilters = {
   location: PredictionFormData['location']['value']
   application_type: PredictionFormData['application_type']['value']
   submitted_from: string
+  submission_timing?: SubmissionTiming
 }
 
 type InitialSelection = {
@@ -66,21 +67,32 @@ type InitialPredictionBootstrap =
       location: PredictionFormData['location']
       application_type: PredictionFormData['application_type']
       submittedMonth?: DateTime
+      submissionTiming?: SubmissionTiming
     }
+
+function parseTimingSearchParam(search: string): SubmissionTiming | undefined {
+  const value = new URLSearchParams(search).get('submission_timing')?.trim()
+  if (value === 'early' || value === 'mid' || value === 'late') {
+    return value
+  }
+  return undefined
+}
 
 function resolveBootstrapTarget() {
   const search = typeof window !== 'undefined' ? window.location.search : ''
   const parsed = parseForecastSearchParams(search)
+  const submissionTiming = parseTimingSearchParam(search)
   const location = parsed.location ?? initialDetails.location
   const application_type =
     parsed.applicationType ?? initialDetails.application_type
   const submittedMonth = parsed.submittedMonth
 
-  if (!parsed.hasCustomParams) {
+  if (!parsed.hasCustomParams && !submissionTiming) {
     return {
       location: initialDetails.location,
       application_type: initialDetails.application_type,
       submittedMonth: undefined,
+      submissionTiming: undefined,
       url: defaultInitialPredictionUrl,
     }
   }
@@ -98,11 +110,15 @@ function resolveBootstrapTarget() {
       params.set('submitted_from', submittedIso)
     }
   }
+  if (submissionTiming) {
+    params.set('submission_timing', submissionTiming)
+  }
 
   return {
     location,
     application_type,
     submittedMonth,
+    submissionTiming,
     url: `/api/predictions?${params.toString()}`,
   }
 }
@@ -136,18 +152,23 @@ function parseSubmittedMonth(
   return DateTime.min(latestMonth, DateTime.now().startOf('year'))
 }
 
-function toFilters({ location, application_type, date }: PredictionFormData) {
+function toFilters({
+  location,
+  application_type,
+  date,
+  submission_timing,
+}: PredictionFormData): SubmittedFilters | null {
   const month = date
     ?.setZone('Asia/Tokyo', { keepLocalTime: true })
     .startOf('month')
     .toISO()
-  return month
-    ? {
-        location: location.value,
-        application_type: application_type.value,
-        submitted_from: month,
-      }
-    : null
+  if (!month) return null
+  return {
+    location: location.value,
+    application_type: application_type.value,
+    submitted_from: month,
+    ...(submission_timing ? { submission_timing } : {}),
+  }
 }
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -176,17 +197,22 @@ export function ApplicationPrediction() {
     if (didSyncUrlRef.current) return
     didSyncUrlRef.current = true
     const parsed = parseForecastSearchParams(window.location.search)
+    const timing = parseTimingSearchParam(window.location.search)
     if (parsed.location) {
       form.setValue('location', parsed.location)
     }
     if (parsed.applicationType) {
       form.setValue('application_type', parsed.applicationType)
     }
+    if (timing) {
+      form.setValue('submission_timing', timing)
+    }
   }, [form])
-  const [draftLocation, draftApplicationType, draftDate] = useWatch({
-    control: form.control,
-    name: ['location', 'application_type', 'date'],
-  })
+  const [draftLocation, draftApplicationType, draftDate, draftTiming] =
+    useWatch({
+      control: form.control,
+      name: ['location', 'application_type', 'date', 'submission_timing'],
+    })
   const initialPrediction = useJBQuery<InitialPredictionBootstrap>({
     queryKey: ['prediction', 'initial-bootstrap'],
     queryFn: async ({ signal }) => {
@@ -202,6 +228,7 @@ export function ApplicationPrediction() {
             location: target.location,
             application_type: target.application_type,
             submittedMonth: target.submittedMonth,
+            submissionTiming: target.submissionTiming,
           }
         }
         const seededLatestMonth = DateTime.fromISO(data.latest.latest_month)
@@ -213,6 +240,7 @@ export function ApplicationPrediction() {
           location: target.location,
           application_type: target.application_type,
           date,
+          submission_timing: target.submissionTiming,
         })
         if (!filters) {
           return {
@@ -220,6 +248,7 @@ export function ApplicationPrediction() {
             location: target.location,
             application_type: target.application_type,
             submittedMonth: target.submittedMonth,
+            submissionTiming: target.submissionTiming,
           }
         }
         const forecastResult: ForecastResult = {
@@ -243,6 +272,7 @@ export function ApplicationPrediction() {
           location: target.location,
           application_type: target.application_type,
           submittedMonth: target.submittedMonth,
+          submissionTiming: target.submissionTiming,
         }
       }
     },
@@ -287,6 +317,10 @@ export function ApplicationPrediction() {
         initialPrediction.data?.kind === 'fallback'
           ? initialPrediction.data.submittedMonth
           : undefined
+      const fallbackTiming =
+        initialPrediction.data?.kind === 'fallback'
+          ? initialPrediction.data.submissionTiming
+          : undefined
       const date = fallbackSubmittedMonth
         ? DateTime.min(latestMonth, fallbackSubmittedMonth)
         : DateTime.min(latestMonth, DateTime.now().startOf('year'))
@@ -294,6 +328,7 @@ export function ApplicationPrediction() {
         location: fallbackLocation,
         application_type: fallbackApplicationType,
         date,
+        submission_timing: fallbackTiming,
       })
       if (filters) setInitialSelection({ date, filters })
     }
@@ -304,6 +339,7 @@ export function ApplicationPrediction() {
     application_type: draftApplicationType,
     date:
       draftDate === undefined ? (initialSelection?.date ?? null) : draftDate,
+    submission_timing: draftTiming,
   })
   const draftDiffers =
     submitted &&
@@ -317,9 +353,14 @@ export function ApplicationPrediction() {
       submitted && latest && latestMonth && reportingMonth
         ? async ({ signal }) => {
             const params = new URLSearchParams({
-              ...submitted,
+              location: submitted.location,
+              application_type: submitted.application_type,
+              submitted_from: submitted.submitted_from,
               stats_to: latest.latest_date,
             })
+            if (submitted.submission_timing) {
+              params.set('submission_timing', submitted.submission_timing)
+            }
             const data = await fetchJson<BackendPredictionResponse>(
               `/api/predictions?${params}`,
               signal
@@ -360,7 +401,14 @@ export function ApplicationPrediction() {
   const hasOfficeHistory = trends?.months.some(
     ({ received, processed }) => received !== null || processed !== null
   )
-  const hasChart =
+  const hasV2Chart =
+    result?.forecastV2?.burnDownBands.some(
+      ({ remainingActual, remainingP20, remainingP50, remainingP80 }) =>
+        [remainingActual, remainingP20, remainingP50, remainingP80].some(
+          Number.isFinite
+        )
+    ) ?? false
+  const hasLegacyChart =
     result?.burnDownData.some(
       ({
         remainingActual,
@@ -373,6 +421,7 @@ export function ApplicationPrediction() {
           remainingWeightedPredictedBurn,
         ].some(Number.isFinite)
     ) ?? false
+  const hasChart = hasV2Chart || hasLegacyChart
 
   const handleFormSubmit = (formData: PredictionFormData) => {
     const filters = toFilters(formData)
@@ -392,6 +441,15 @@ export function ApplicationPrediction() {
     forecastHeading.current?.focus()
   }
 
+  const handleSubmissionTimingChange = (nextTiming: SubmissionTiming) => {
+    if (!submitted || !latest) return
+    const nextFilters: SubmittedFilters = {
+      ...submitted,
+      submission_timing: nextTiming,
+    }
+    setSelection(nextFilters)
+  }
+
   const shareQuery = submitted ? buildForecastShareQuery(submitted) : undefined
 
   const applicationType = applicationTypeOptions.find(
@@ -409,6 +467,12 @@ export function ApplicationPrediction() {
     ? `${submittedSelection} · Submitted ${DateTime.fromISO(submitted.submitted_from, { setZone: true }).toFormat('MMMM yyyy')}`
     : undefined
 
+  const activeTiming: SubmissionTiming =
+    draftTiming ??
+    submitted?.submission_timing ??
+    result?.forecastV2?.submissionTiming ??
+    'mid'
+
   return (
     <div className="forecast-workspace">
       <ForecastPanel
@@ -416,6 +480,7 @@ export function ApplicationPrediction() {
         hasChart={hasChart}
         activity={activity}
         applicationType={applicationType}
+        applicationTypeValue={submitted?.application_type}
         submittedLabel={draftDiffers ? submittedLabel : undefined}
         shareQuery={shareQuery}
         reportingMonth={reportingMonth}
@@ -441,6 +506,11 @@ export function ApplicationPrediction() {
             onFormSubmit={handleFormSubmit}
             latestMonth={latestMonth}
             initialDate={initialSelection?.date ?? null}
+            showSubmissionTiming={Boolean(
+              result?.forecastV2 || submitted?.submission_timing
+            )}
+            submissionTiming={activeTiming}
+            onSubmissionTimingChange={handleSubmissionTimingChange}
           />
         }
         publicationNotice={
@@ -482,7 +552,10 @@ export function ApplicationPrediction() {
               title="Backlog for this filing group"
               description={submittedLabel}
             >
-              <BurnDownChart burnDownData={result.burnDownData} />
+              <BurnDownChart
+                burnDownData={result.burnDownData}
+                burnDownBands={result.forecastV2?.burnDownBands}
+              />
             </ChartPanel>
           )}
           {hasOfficeHistory && trends && submittedSelection && (
