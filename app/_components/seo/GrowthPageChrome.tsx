@@ -76,10 +76,37 @@ export function GrowthPageChrome({
           <div className="growth-footer-links">
             <Link href="/">{isJa ? '英語トップ' : 'Home'}</Link>
             <Link href="/ja">{isJa ? '日本語ハブ' : '日本語'}</Link>
+            <Link href="/rankings" prefetch={false}>
+              {isJa ? '局別ランキング' : 'Rankings'}
+            </Link>
+            <Link href="/approval-rates" prefetch={false}>
+              {isJa ? '許可率' : 'Approval Rates'}
+            </Link>
+            <Link href="/coe" prefetch={false}>
+              COE
+            </Link>
             <Link href="/calculators/hsp-points">
               {isJa ? 'HSP計算機(EN)' : 'HSP Calculator'}
             </Link>
+            <Link href="/calculators/when-to-apply" prefetch={false}>
+              {isJa ? '申請時期逆算' : 'When to Apply'}
+            </Link>
             <Link href="/reports">{isJa ? '月次レポート' : 'Reports'}</Link>
+            <Link href="/about" prefetch={false}>
+              {isJa ? 'サイトについて' : 'About'}
+            </Link>
+            <Link href="/methodology" prefetch={false}>
+              {isJa ? '予測手法' : 'Methodology'}
+            </Link>
+            <Link href="/privacy" prefetch={false}>
+              {isJa ? 'プライバシー' : 'Privacy'}
+            </Link>
+            <Link href="/terms" prefetch={false}>
+              {isJa ? '利用規約' : 'Terms'}
+            </Link>
+            <Link href="/contact" prefetch={false}>
+              {isJa ? 'お問い合わせ' : 'Contact'}
+            </Link>
           </div>
         </footer>
       </div>

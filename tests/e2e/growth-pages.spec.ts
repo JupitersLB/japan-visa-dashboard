@@ -44,7 +44,8 @@ async function mockGrowthApis(page: Page) {
           p80_month: '2028-12',
         },
         approval_stats: {
-          approval_rate_12m: location === 'tokyo' ? 45.1 : 62.2,
+          window_months: 12,
+          approval_rate: location === 'tokyo' ? 0.487 : 0.622,
         },
       },
     })
@@ -176,7 +177,7 @@ test('renders EN and JA programmatic office pages with hreflang, JSON-LD, live s
     'June 2028'
   )
   await expect(page.getByTestId('office-snapshot-pace')).toContainText('3,250')
-  await expect(page.getByTestId('office-snapshot-approval')).toHaveText('45.1%')
+  await expect(page.getByTestId('office-snapshot-approval')).toHaveText('48.7%')
   await expect(page.getByTestId('office-open-forecast-link')).toHaveAttribute(
     'href',
     '/?location=tokyo&application_type=permanent_residence'
@@ -318,9 +319,13 @@ test('serves /reports, /reports/2026-09, 404 for invalid report months, and vali
     detailLd['@graph'].map((n: { '@type': string }) => n['@type'])
   ).toEqual(expect.arrayContaining(['Article', 'Dataset', 'BreadcrumbList']))
 
-  // Invalid report months return 404
+  // Invalid and future/unpublished report months return 404 (no soft-404)
   const badMonth = await request.get('/reports/1999-99')
   expect(badMonth.status()).toBe(404)
+  const futureMonth = await request.get('/reports/2099-01')
+  expect(futureMonth.status()).toBe(404)
+  const preDatasetMonth = await request.get('/reports/2019-01')
+  expect(preDatasetMonth.status()).toBe(404)
   const nonMonth = await request.get('/reports/not-a-month')
   expect(nonMonth.status()).toBe(404)
 

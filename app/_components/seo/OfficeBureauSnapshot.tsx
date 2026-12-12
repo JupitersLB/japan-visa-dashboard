@@ -18,11 +18,17 @@ type LivePredictionPayload = {
     p20_month?: string | null
     p50_month?: string | null
     p80_month?: string | null
-    regime_volatility_alert?: string | null
+    regime_volatility_alert?:
+      | string
+      | { active?: boolean; code?: string | null; message?: string | null }
+      | null
   }
   approval_stats?: {
+    approval_rate?: number | null
     approval_rate_12m?: number | null
+    approved?: number
     approved_12m?: number
+    not_approved?: number
     not_approved_12m?: number
   }
 }
@@ -130,11 +136,18 @@ export function OfficeBureauSnapshot({
         ? 'ライブデータ取得時に表示'
         : 'Shown with live API'
 
+  const rawApprovalRate =
+    typeof data?.approval_stats?.approval_rate === 'number'
+      ? data.approval_stats.approval_rate
+      : typeof data?.approval_stats?.approval_rate_12m === 'number'
+        ? data.approval_stats.approval_rate_12m
+        : null
+
   const liveApprovalRate =
-    typeof data?.approval_stats?.approval_rate_12m === 'number'
-      ? `${(data.approval_stats.approval_rate_12m <= 1
-          ? data.approval_stats.approval_rate_12m * 100
-          : data.approval_stats.approval_rate_12m
+    rawApprovalRate !== null
+      ? `${(rawApprovalRate <= 1
+          ? rawApprovalRate * 100
+          : rawApprovalRate
         ).toFixed(1)}%`
       : fallbackApprovalRate
 

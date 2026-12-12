@@ -5,10 +5,20 @@ import {
   SITE_NAME,
 } from '@/app/_components/seo/seoConfig'
 
-export const REPORT_MONTH_PATTERN = /^(20(?:19|[2-9]\d))-(0[1-9]|1[0-2])$/
+export const REPORT_MONTH_PATTERN = /^(20(?:2\d))-(0[1-9]|1[0-2])$/
+export const EARLIEST_REPORT_MONTH = '2020-11'
+export const LATEST_KNOWN_REPORT_MONTH = '2026-09'
 
 export function isValidReportMonth(month: string): boolean {
-  return REPORT_MONTH_PATTERN.test(month.trim())
+  const trimmed = month.trim()
+  if (!REPORT_MONTH_PATTERN.test(trimmed)) return false
+  if (trimmed < EARLIEST_REPORT_MONTH) return false
+  const nowJstMonth = DateTime.now().setZone('Asia/Tokyo').toFormat('yyyy-MM')
+  const maxAllowedMonth =
+    nowJstMonth > LATEST_KNOWN_REPORT_MONTH
+      ? nowJstMonth
+      : LATEST_KNOWN_REPORT_MONTH
+  return trimmed <= maxAllowedMonth
 }
 
 export function formatReportMonthTitle(month: string): string {
